@@ -19,14 +19,14 @@ import UpdateCustomersView from '@/pages/customers/UpdateCustomersView.vue';
 import StocksView from '@/pages/stocks/StocksView.vue';
 import CreateStocksView from '@/pages/stocks/CreateStocksView.vue';
 import UpdateStocksView from '@/pages/stocks/UpdateStocksView.vue';
-import login from '@/pages/login/login.vue';
+import LoginView from '@/pages/login/LoginView.vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import InventoriesView from '@/pages/inventories/InventoriesView.vue';
 import DetailInventoriesView from '@/pages/inventories/DetailInventoriesView.vue';
 import ReportPurchasesView from '@/pages/purchases/ReportPurchasesView.vue';
-import PenggunaView from '@/pages/pengguna/PenggunaView.vue';
-import PenggunaEditView from '@/pages/pengguna/PenggunaEditView.vue';
-import CreatePenggunaView from '@/pages/pengguna/CreatePenggunaView.vue';
+import UsersView from '@/pages/users/UsersView.vue';
+import EditUsersView from '@/pages/users/EditUsersView.vue';
+import CreateUsersView from '@/pages/users/CreateUsersView.vue';
 
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
@@ -35,6 +35,11 @@ const router = createRouter({
             path: '',
             component: LandingPageView,
             name: 'landing-page',
+        },
+        {
+            path: '/login',
+            component: LoginView,
+            name: 'login',
         },
         {
             component: Main,
@@ -232,33 +237,25 @@ const router = createRouter({
                     ],
                 },
                 {
-                    path: '/login',
-                    name: 'login',
-                    component: () => import('@/pages/login/login.vue'),
-                    meta : { hideSideBar: true, hideSidebarCompletely: true, showTopBar: false, title: ['Login'] },
-                },
-
-
-                {
-                    path: '/pengguna',
-                    name: 'pengguna',
+                    path: '/users',
+                    name: 'users',
                     children: [
                         {
-                            path: '/pengguna',
-                            component:PenggunaView,
-                            name: 'pengguna-view',
+                            path: '/users',
+                            component: UsersView,
+                            name: 'users-view',
                             meta: { hideSideBar: false, title: ['Pengguna'] },
                         },
                         {
-                            path: '/pengguna/create',
-                            component: CreatePenggunaView,
-                            name: 'create-pengguna-view',
+                            path: '/users/create',
+                            component: CreateUsersView,
+                            name: 'create-users-view',
                             meta: { hideSideBar: false, title: ['Pengguna', 'Tambah Pengguna'] },
                         },
                         {
-                            path: '/pengguna/edit/:id',
-                            component: PenggunaEditView,
-                            name: 'edit-pengguna-view',
+                            path: '/users/edit/:id',
+                            component: EditUsersView,
+                            name: 'edit-users-view',
                             meta: { hideSideBar: false, title: ['Pengguna', 'Edit Pengguna'] },
                         },
                     ],

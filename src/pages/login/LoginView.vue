@@ -1,3 +1,24 @@
+<script setup>
+import { ref } from 'vue';
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
+
+const form = ref({
+    username: '',
+    password: '',
+});
+const showPassword = ref(false);
+
+function handleLogin() {
+    router.push('/dashboard');
+}
+
+function toggleShowPassword() {
+    showPassword.value = !showPassword.value;
+}
+</script>
+
 <template>
   <div class="login-page">
     <div class="login-container">
@@ -50,29 +71,6 @@
     </div>
   </div>
 </template>
-
-<script>
-export default {
-  name: 'LoginView',
-  data() {
-    return {
-      form: {
-        username: '',
-        password: ''
-      },
-      showPassword: false
-    }
-  },
- methods: {
-  handleLogin() {
-    this.$router.push('/dashboard');
-  },
-  toggleShowPassword() {
-    this.showPassword = !this.showPassword;
-  }
-}
-}
-</script>
 
 <style scoped>
 .login-page {
