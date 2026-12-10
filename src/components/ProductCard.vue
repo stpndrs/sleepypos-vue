@@ -26,7 +26,7 @@ const emit = defineEmits(['add']);
             </div>
             <div class="identity-row">
                 <h5 class="card-title">{{ products.name }}</h5>
-                <h5 class="unit-price">Rp {{ products.unit_price?.toLocaleString('id-ID') }}</h5>
+                <h5 class="unit-price">Rp {{ products.price?.toLocaleString('id-ID') }}</h5>
             </div>
         </div>
 

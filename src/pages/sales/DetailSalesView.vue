@@ -1,25 +1,43 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
+import axios from 'axios';
 import BackLink from '@/components/BackLink.vue';
 import Table from '@/components/Table.vue';
+import { useToast } from '@/composables/useToast.js';
 
-// Dummy Data
+const route = useRoute();
+const { addToast } = useToast();
+
+const isLoading = ref(false);
+const isImageModalOpen = ref(false);
+
+// State Transaksi
 const transaction = ref({
-    id: 1,
-    code: '#P0001',
-    status: 'Paid',
-    customerName: 'Budiman',
-    customerPhone: '091819181819',
-    date: '30 September 2026',
-    items: [
-        { name: 'Cheesecuit 1', qty: 1, unit: 'Pcs', unitPrice: 6000, subTotal: 6000 },
-        { name: 'Coffee 1', qty: 1, unit: 'Pcs', unitPrice: 6000, subTotal: 6000 },
-        { name: 'Paket 1', qty: 1, unit: 'Pcs', unitPrice: 6000, subTotal: 6000 },
-    ],
-    paymentMethod: 'QRIS',
+    id: null,
+    code: '-',
+    status: '-',
+    cashierName: '-',
+    customerName: '-',
+    customerPhone: '-',
+    notes: '-',
+    date: '-',
+    items: [],
+    paymentMethod: '-',
+    proofPayment: null,
+    subTotal: 0,
     discount: 0,
-    totalPrice: 18000,
-    payedTotal: 18000
+    totalPrice: 0,
+    payedTotal: 0
+});
+
+const proofPaymentUrl = computed(() => {
+    if (!transaction.value.proofPayment) return null;
+    if (transaction.value.proofPayment.startsWith('http')) {
+        return transaction.value.proofPayment;
+    }
+    const baseUrl = import.meta.env.VITE_APP_API_URL.replace(/\/api\/?$/, '');
+    return `${baseUrl}${transaction.value.proofPayment}`;
 });
 
 const totalItems = computed(() => {
@@ -27,10 +45,70 @@ const totalItems = computed(() => {
 });
 
 const formatPrice = (price) => {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(price);
+    return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0
+    }).format(price || 0);
+};
+
+const formatDate = (dateString) => {
+    if (!dateString) return '-';
+    return new Date(dateString).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+    });
 };
 
 const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total"];
+
+async function fetchTransactionDetail() {
+    const saleId = route.params.id;
+    if (!saleId) return;
+
+    isLoading.value = true;
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/sales/${saleId}`);
+        const data = response.data.data.items;
+
+        const details = data.saleDetails || [];
+        const calculatedSubTotal = details.reduce((acc, item) => acc + (Number(item.subtotal) || 0), 0);
+
+        transaction.value = {
+            id: data.id,
+            code: data.code,
+            status: data.status,
+            cashierName: data.cashier?.name || '-',
+            customerName: data.customerName || '-',
+            customerPhone: data.customerPhone || '-',
+            notes: data.notes || '-',
+            date: formatDate(data.createdAt),
+            items: details.map(detail => ({
+                name: detail.product?.name || detail.productId,
+                qty: detail.quantity,
+                unit: detail.productUnit,
+                unitPrice: formatPrice(detail.unitPrice),
+                subTotal: formatPrice(detail.subtotal)
+            })),
+            paymentMethod: data.paymentMethod?.toUpperCase() || '-',
+            proofPayment: data.proofPayment || null,
+            subTotal: calculatedSubTotal || data.totalPrice,
+            discount: data.discount || 0,
+            totalPrice: data.totalPrice,
+            payedTotal: data.totalPrice
+        };
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal memuat detail transaksi', 'danger');
+        console.error(error);
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+onMounted(() => {
+    fetchTransactionDetail();
+});
 </script>
 
 <template>
@@ -48,7 +126,9 @@ const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total
             <section class="transaction-identity">
                 <span class="date"><i class="bi bi-calendar-check"></i> {{ transaction.date }}</span>
                 <span class="code"><i class="bi bi-receipt"></i> {{ transaction.code }}</span>
-                <span class="status paid"><i class="bi bi-check-circle"></i> {{ transaction.status }}</span>
+                <span class="status" :class="transaction.status?.toLowerCase()">
+                    <i class="bi bi-check-circle"></i> {{ transaction.status }}
+                </span>
             </section>
 
             <section class="transaction-details">
@@ -60,46 +140,84 @@ const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total
                 </div>
 
                 <div class="buyers">
-                    <p class="section-label">Buyer Detail</p>
+                    <p class="section-label">Buyer & Cashier Detail</p>
                     <div class="buyer-info">
                         <div class="buyer-row">
-                            <span>Name</span>
+                            <span>Kasir</span>
+                            <span class="buyer-val">{{ transaction.cashierName }}</span>
+                        </div>
+                        <div class="buyer-row">
+                            <span>Customer Name</span>
                             <span class="buyer-val">{{ transaction.customerName }}</span>
                         </div>
                         <div class="buyer-row">
                             <span>Phone Number</span>
                             <span class="buyer-val">{{ transaction.customerPhone }}</span>
                         </div>
+                        <div class="buyer-row">
+                            <span>Catatan</span>
+                            <span class="buyer-val">{{ transaction.notes }}</span>
+                        </div>
                     </div>
                 </div>
             </section>
 
             <section class="payment-details">
-                <p class="section-label">Payment Detail</p>
-                <div class="payment-summary">
-                    <div class="payment-row">
-                        <p>Jumlah Item</p>
-                        <p><span>{{ totalItems }}</span> Item</p>
+                <div class="payment-grid">
+                    <!-- Kolom Kiri: Ringkasan Angka -->
+                    <div>
+                        <p class="section-label">Payment Detail</p>
+                        <div class="payment-summary">
+                            <div class="payment-row">
+                                <p>Jumlah Item</p>
+                                <p><span>{{ totalItems }}</span> Item</p>
+                            </div>
+                            <div class="payment-row">
+                                <p>Metode Pembayaran</p>
+                                <p>{{ transaction.paymentMethod }}</p>
+                            </div>
+                            <div class="payment-row">
+                                <p>Subtotal</p>
+                                <p>{{ formatPrice(transaction.subTotal) }}</p>
+                            </div>
+                            <div class="payment-row">
+                                <p>Diskon</p>
+                                <p>{{ formatPrice(transaction.discount) }}</p>
+                            </div>
+                            <div class="payment-row total-highlight">
+                                <p>Dibayarkan</p>
+                                <p>{{ formatPrice(transaction.payedTotal) }}</p>
+                            </div>
+                        </div>
                     </div>
-                    <div class="payment-row">
-                        <p>Metode Pembayaran</p>
-                        <p>{{ transaction.paymentMethod }}</p>
-                    </div>
-                    <div class="payment-row">
-                        <p>Subtotal</p>
-                        <p>{{ formatPrice(transaction.totalPrice) }}</p>
-                    </div>
-                    <div class="payment-row">
-                        <p>Diskon</p>
-                        <p>{{ formatPrice(transaction.discount) }}</p>
-                    </div>
-                    <div class="payment-row total-highlight">
-                        <p>Dibayarkan</p>
-                        <p>{{ formatPrice(transaction.payedTotal) }}</p>
+
+                    <div class="payment-proof-section">
+                        <p class="section-label">Bukti Pembayaran</p>
+
+                        <div v-if="proofPaymentUrl" class="proof-card" @click="isImageModalOpen = true">
+                            <img :src="proofPaymentUrl" alt="Bukti Pembayaran" />
+                            <div class="proof-overlay">
+                                <span><i class="bi bi-zoom-in"></i> Klik untuk memperbesar</span>
+                            </div>
+                        </div>
+
+                        <div v-else class="proof-empty">
+                            <i class="bi bi-image"></i>
+                            <span>Tidak ada bukti pembayaran terlampir</span>
+                        </div>
                     </div>
                 </div>
             </section>
         </section>
+
+        <div v-if="isImageModalOpen && proofPaymentUrl" class="image-modal-overlay" @click="isImageModalOpen = false">
+            <div class="image-modal-content" @click.stop>
+                <button class="modal-close-btn" @click="isImageModalOpen = false">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+                <img :src="proofPaymentUrl" alt="Bukti Pembayaran Full" />
+            </div>
+        </div>
     </div>
 </template>
 
@@ -158,6 +276,16 @@ const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total
     font-size: 12px;
     font-weight: 600;
     color: #ffffff;
+    text-transform: capitalize;
+}
+
+.transaction-identity .status.draft,
+.transaction-identity .status.po {
+    background: #d97706;
+}
+
+.transaction-identity .status.cancel {
+    background: #dc2626;
 }
 
 .section-label {
@@ -217,6 +345,13 @@ const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total
     margin-top: 20px;
 }
 
+.payment-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: start;
+}
+
 .payment-summary {
     display: flex;
     flex-direction: column;
@@ -251,6 +386,113 @@ const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total
     font-weight: 700;
 }
 
+.proof-card {
+    position: relative;
+    width: 100%;
+    max-width: 280px;
+    height: 180px;
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: pointer;
+    background-color: #f9f9f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.proof-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.2s ease;
+}
+
+.proof-card:hover img {
+    transform: scale(1.03);
+}
+
+.proof-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.proof-card:hover .proof-overlay {
+    opacity: 1;
+}
+
+.proof-empty {
+    width: 100%;
+    max-width: 280px;
+    height: 120px;
+    border: 1.5px dashed #d5d5d5;
+    border-radius: 10px;
+    background-color: #fafafa;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #888;
+    font-size: 13px;
+}
+
+.proof-empty i {
+    font-size: 24px;
+}
+
+.image-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.image-modal-content {
+    position: relative;
+    max-width: 90vw;
+    max-height: 90vh;
+}
+
+.image-modal-content img {
+    max-width: 100%;
+    max-height: 85vh;
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    object-fit: contain;
+}
+
+.modal-close-btn {
+    position: absolute;
+    top: -16px;
+    right: -16px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: #ffffff;
+    color: #1a1a1a;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
 @media (max-width: 991.98px) {
     .transaction-details {
         grid-template-columns: 1.5fr 1fr;
@@ -267,7 +509,8 @@ const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total
         font-size: 20px;
     }
 
-    .transaction-details {
+    .transaction-details,
+    .payment-grid {
         grid-template-columns: 1fr;
         gap: 20px;
     }
@@ -279,7 +522,9 @@ const headItems = ["Nama Item", "Qty Item", "Satuan", "Harga Satuan", "Sub Total
         padding-bottom: 16px;
     }
 
-    .payment-summary {
+    .payment-summary,
+    .proof-card,
+    .proof-empty {
         max-width: 100%;
     }
 }

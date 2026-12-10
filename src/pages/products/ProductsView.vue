@@ -124,7 +124,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                     'CATATAN',
                     'FOTO PRODUK',
                     'AKSI',
-                ]" :items="products" :hide="['id', 'isActive']">
+                ]" :items="products" :hide="['id', 'isActive', 'inventories']">
                     <template #cell-price="{ row }">{{ formatRupiah(row.price) }}</template>
                     <template #cell-image="{ row }">
                         <div class="action-buttons">

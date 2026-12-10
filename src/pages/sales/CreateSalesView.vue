@@ -1,26 +1,40 @@
 <script setup>
 import BackLink from '@/components/BackLink.vue';
 import Button from '@/components/Button.vue';
-import InputFile from '@/components/InputFile.vue';
 import InputText from '@/components/InputText.vue';
 import ProductCard from '@/components/ProductCard.vue';
 import SearchInput from '@/components/SearchInput.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import { useToast } from '@/composables/useToast.js';
-import { ref, watch } from 'vue';
+import axios from 'axios';
+import { onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
+const router = useRouter()
 const { addToast } = useToast()
+
 const searchQuery = ref('')
 const selectedCategory = ref('')
-const categoryOptions = ref(['Makanan', 'Minuman', 'Paket'])
+const categoryOptions = ref(['makanan', 'minuman', 'Paket'])
 const selectedPaymentMethod = ref('')
-const paymentMethodOptions = ref(['Tunai', 'Transfer', 'QRIS'])
-const paymentProof = ref('')
+const paymentMethodOptions = ref(['cash', 'transfer', 'qris'])
+
+// State untuk Bukti Pembayaran (hasil response upload)
+const isUploadingProof = ref(false)
+const paymentProofPreview = ref(null)
+const uploadedProof = ref({
+    filename: null,
+    path: null
+})
+
+const customerName = ref('')
+const customerPhone = ref('')
+const transactionCode = ref('')
 const subTotal = ref(0)
 const discount = ref(0)
 const total = ref(0)
+const errors = ref([])
 
-// State kontrol modal mobile
 const isSummaryOpen = ref(false)
 
 function toggleSummary() {
@@ -32,50 +46,165 @@ function closeSummary() {
 }
 
 const selectedItems = ref([])
+const products = ref([])
 
-// Dummy Data
-const products = ref([
-    {
-        id: 1,
-        code: 'F0001',
-        name: 'Cheesecuit Keju 1',
-        category: "Makanan",
-        stock: 5,
-        current_stock: 5,
-        unit_price: 8000,
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/1/image'
-    },
-    {
-        id: 2,
-        code: 'F0002',
-        name: 'Cheesecuit Keju 2',
-        category: "Makanan",
-        stock: 5,
-        current_stock: 5,
-        unit_price: 8000,
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/2/image'
-    },
-    {
-        id: 3,
-        code: 'F0003',
-        name: 'Cheesecuit Keju 3',
-        category: "Makanan",
-        stock: 5,
-        current_stock: 5,
-        unit_price: 8000,
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/3/image'
-    },
-    {
-        id: 4,
-        code: 'F0004',
-        name: 'Cheesecuit Keju 4',
-        category: "Makanan",
-        stock: 5,
-        current_stock: 5,
-        unit_price: 8000,
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/4/image'
-    },
-]);
+async function fetchProducts() {
+    const params = {
+        limit: 100000,
+        status: true,
+    };
+
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
+
+    if (selectedCategory.value !== '') {
+        params.category = selectedCategory.value;
+    }
+
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/products`, { params });
+        const result = response.data.data;
+
+        products.value = result.items.map(item => ({
+            ...item,
+            current_stock: item.inventories?.[0]?.currentStock ?? 0,
+            stock: item.inventories?.[0]?.stock ?? 0,
+        }));
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data produk', 'danger')
+        console.error('Gagal mengambil data produk:', error);
+    }
+}
+
+async function fetchTransactionCode() {
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/sales/transaction-code`);
+        const result = response.data.data;
+
+        transactionCode.value = result?.items?.nextCode || result?.nextCode || 'PY-001';
+    } catch (error) {
+        if (error.response?.status === 404) {
+            transactionCode.value = 'PY-001';
+        }
+        addToast(error.response?.data?.message || 'Gagal mengambil transaksi terakhir', 'danger')
+        console.error('Gagal mengambil transaksi terakhir:', error);
+    }
+}
+
+async function handleFileChange(event) {
+    const file = event.target.files[0]
+    if (!file) return
+
+    if (file.size > 2 * 1024 * 1024) {
+        addToast('Ukuran file maksimal 2MB!', 'danger')
+        event.target.value = ''
+        return
+    }
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        addToast('Format gambar harus JPG, PNG, atau WEBP!', 'danger')
+        event.target.value = ''
+        return
+    }
+
+    const formData = new FormData()
+    formData.append('paymentProof', file)
+
+    isUploadingProof.value = true
+    try {
+        const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/sales/upload-proof`, formData)
+        const data = res.data.data
+
+        uploadedProof.value = {
+            filename: data.filename,
+            path: data.path
+        }
+        paymentProofPreview.value = URL.createObjectURL(file)
+
+        if (errors.value.paymentProof) {
+            delete errors.value.paymentProof
+        }
+        addToast(res.data.message || 'Bukti pembayaran berhasil diunggah', 'success')
+    } catch (err) {
+        event.target.value = ''
+        addToast(err.response?.data?.message || 'Gagal mengunggah bukti pembayaran', 'danger')
+        console.error(err)
+    } finally {
+        isUploadingProof.value = false
+    }
+}
+
+function removePaymentProof() {
+    uploadedProof.value = { filename: null, path: null }
+    if (paymentProofPreview.value && paymentProofPreview.value.startsWith('blob:')) {
+        URL.revokeObjectURL(paymentProofPreview.value)
+    }
+    paymentProofPreview.value = null
+}
+
+watch(selectedPaymentMethod, (newVal) => {
+    if (newVal === 'cash') {
+        removePaymentProof()
+    }
+    if (errors.value.paymentMethod) {
+        delete errors.value.paymentMethod
+    }
+})
+
+const submit = async (transactionStatus = 'paid') => {
+    errors.value = {}
+    const method = selectedPaymentMethod.value ? selectedPaymentMethod.value.toLowerCase() : ''
+
+    if (transactionStatus === 'paid' && method && method !== 'cash' && !uploadedProof.value.path) {
+        errors.value.paymentProof = ['Bukti pembayaran wajib diunggah untuk metode Transfer/QRIS']
+        addToast('Unggah bukti pembayaran untuk metode Transfer/QRIS!', 'danger')
+        return
+    }
+
+    const payload = {
+        code: transactionCode.value,
+        customerName: customerName.value,
+        customerPhone: customerPhone.value ? String(customerPhone.value) : '',
+        totalPrice: Math.round(total.value),
+        discount: Math.round(Number(discount.value) || 0),
+        paymentMethod: method,
+        proofPayment: uploadedProof.value.path,
+        fileName: uploadedProof.value.filename,
+        status: transactionStatus,
+        saleDetails: selectedItems.value.map(item => ({
+            productId: item.productId,
+            quantity: Number(item.quantity),
+            unitPrice: Number(item.price),
+            subtotal: Number(item.subtotal),
+            productUnit: item.productUnit
+        }))
+    }
+
+    await axios.post(`${import.meta.env.VITE_APP_API_URL}/sales`, payload)
+        .then((res) => {
+            addToast(res.data.message || 'Transaksi berhasil disimpan!', 'success')
+            router.push({ name: 'sales-view' })
+        })
+        .catch(e => {
+            if (e.response?.status === 400) {
+                errors.value = e.response.data.errors || {}
+            }
+            addToast(e.response?.data?.message || 'Gagal menyimpan transaksi', 'danger')
+            console.error(e.response)
+        })
+}
+
+onMounted(async () => {
+    await Promise.all([
+        fetchProducts(),
+        fetchTransactionCode()
+    ])
+})
+
+watch([searchQuery, selectedCategory], async () => {
+    await fetchProducts()
+})
 
 function clearFilter() {
     searchQuery.value = ''
@@ -87,31 +216,41 @@ function findProduct(id) {
 }
 
 function selectItem(id) {
-    // check if the item button is clicked (not from addQtyBtn)
-    let checkItem = selectedItems.value.find(d => d.id == id)
+    let checkItem = selectedItems.value.find(d => d.productId == id)
     if (checkItem) {
         addItem(id)
         return
     }
-    let currentStock = findProduct(id).current_stock -= 1
-    const item = {
-        id: id,
-        qty: 1,
-        unit_price: findProduct(id).unit_price,
-        price: findProduct(id).unit_price
+
+    const product = findProduct(id)
+    if (!product || product.current_stock < 1) {
+        addToast('Stok produk habis!', 'danger')
+        return
     }
+
+    product.current_stock -= 1
+
+    const item = {
+        productId: id,
+        quantity: 1,
+        price: product.price,
+        subtotal: product.price,
+        productUnit: product.unit || 'pcs'
+    }
+
     selectedItems.value.push(item)
+    if (errors.value.saleDetails) delete errors.value.saleDetails
     calculateSubTotal()
-    console.log(item.qty, currentStock)
 }
 
 function addItem(id) {
-    let item = selectedItems.value.find(d => d.id == id)
-    let currentStock = findProduct(id).current_stock
-    if (currentStock >= 1) {
-        item.qty += 1
-        item.price += findProduct(id).unit_price
-        findProduct(id).current_stock -= 1
+    let item = selectedItems.value.find(d => d.productId == id)
+    const product = findProduct(id)
+
+    if (product && product.current_stock >= 1) {
+        item.quantity += 1
+        item.subtotal += product.price
+        product.current_stock -= 1
         calculateSubTotal()
         addToast('Item berhasil ditambahkan!', 'success')
     } else {
@@ -120,26 +259,28 @@ function addItem(id) {
 }
 
 function decreaseItem(id) {
-    let stock = findProduct(id).stock
-    let currentStock = findProduct(id).current_stock
-    let item = selectedItems.value.find(d => d.id == id)
-    if (item.qty == 1) {
+    const product = findProduct(id)
+    let item = selectedItems.value.find(d => d.productId == id)
+
+    if (!item || !product) return
+
+    if (item.quantity == 1) {
         removeItem(id)
-    } else if (item.qty > 1 && currentStock < stock) {
-        item.qty -= 1
-        item.price -= findProduct(id).unit_price
+    } else if (item.quantity > 1 && product.current_stock < product.stock) {
+        item.quantity -= 1
+        item.subtotal -= product.price
     }
-    findProduct(id).current_stock += 1
+    product.current_stock += 1
 
     calculateSubTotal()
 }
 
 function removeItem(id) {
-    selectedItems.value = selectedItems.value.filter(d => d.id !== id)
+    selectedItems.value = selectedItems.value.filter(d => d.productId !== id)
 }
 
 function calculateSubTotal() {
-    subTotal.value = selectedItems.value.reduce((acc, curr) => acc + curr.price, 0)
+    subTotal.value = selectedItems.value.reduce((acc, curr) => acc + curr.subtotal, 0)
     calculateTotal()
 }
 
@@ -167,7 +308,6 @@ function calculateTotal() {
 watch(discount, () => {
     calculateDiscount()
 })
-
 </script>
 
 <template>
@@ -200,7 +340,8 @@ watch(discount, () => {
 
                 <div class="identity">
                     <h3 class="summary-title">Data Transaksi</h3>
-                    <h2 class="transaction-code">#P0001</h2>
+                    <h2 class="transaction-code">#{{ transactionCode }}</h2>
+                    <p v-if="errors.code" class="error-text">{{ errors.code[0] }}</p>
                 </div>
 
                 <div class="divider">
@@ -208,22 +349,42 @@ watch(discount, () => {
                     <div class="dashed-line"></div>
                 </div>
 
+                <p v-if="errors.saleDetails" class="error-text">{{ errors.saleDetails[0] }}</p>
+
                 <div class="items">
                     <div class="item" v-for="(item, index) in selectedItems" :key="index">
                         <div class="item-image">
-                            <img :src="findProduct(item.id).image" alt="Image">
+                            <img :src="findProduct(item.productId)?.images || '/placeholder.png'" alt="Image">
                         </div>
                         <div class="item-body">
-                            <h4 class="item-title">{{ findProduct(item.id).name }}</h4>
-                            <p class="item-category">{{ findProduct(item.id).category }}</p>
-                            <p class="item-price">Rp {{ item.price?.toLocaleString('id-ID') }}</p>
+                            <h4 class="item-title">{{ findProduct(item.productId)?.name }}</h4>
+                            <p class="item-category">{{ findProduct(item.productId)?.category }}</p>
+                            <p class="item-price">Rp {{ item.subtotal?.toLocaleString('id-ID') }}</p>
                             <div class="item-action">
-                                <Button variant="primary" @click="decreaseItem(item.id)">-</Button>
-                                <div class="item-qty">{{ item.qty }}</div>
-                                <Button variant="primary" :disabled="findProduct(item.id).current_stock == 0"
-                                    @click="addItem(item.id)">+</Button>
+                                <Button variant="primary" @click="decreaseItem(item.productId)">-</Button>
+                                <div class="item-quantity">{{ item.quantity }}</div>
+                                <Button variant="primary" :disabled="findProduct(item.productId)?.current_stock == 0"
+                                    @click="addItem(item.productId)">+</Button>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <div class="divider">
+                    <span class="divider-label">Customers Data</span>
+                    <div class="dashed-line"></div>
+                </div>
+
+                <div class="customers">
+                    <div class="customer-item">
+                        <span class="customer-item-label">Nama Customer</span>
+                        <InputText v-model="customerName" placeholder="Komang" type="text"
+                            :error="errors.customerName" />
+                    </div>
+                    <div class="customer-item">
+                        <span class="customer-item-label">Nomor Telepon</span>
+                        <InputText v-model="customerPhone" placeholder="08......" type="text"
+                            :error="errors.customerPhone" />
                     </div>
                 </div>
 
@@ -240,23 +401,51 @@ watch(discount, () => {
                     <div class="payment-item">
                         <span class="payment-item-label">Discount</span>
                         <span class="payment-item-value">
-                            <InputText v-model="discount" placeholder="10000" type="number" :isDisabled="total == 0" />
+                            <InputText v-model="discount" placeholder="10000" type="number" :isDisabled="subTotal == 0"
+                                :error="errors.discount" />
                         </span>
                     </div>
+
                     <div class="payment-item total-row">
                         <span class="payment-item-label">Total</span>
                         <span class="payment-item-value">Rp {{ total?.toLocaleString('id-ID') }}</span>
                     </div>
+                    <p v-if="errors.totalPrice" class="error-text">{{ errors.totalPrice[0] }}</p>
                 </div>
 
                 <div class="select-wrapper">
                     <SelectInput v-model="selectedPaymentMethod" placeholder="Pilih metode pembayaran"
-                        :options="paymentMethodOptions" />
+                        :options="paymentMethodOptions" :error="errors.paymentMethod" />
                 </div>
 
+                <div v-if="selectedPaymentMethod === 'transfer' || selectedPaymentMethod === 'qris'"
+                    class="proof-upload-wrapper">
+                    <label class="proof-label">Bukti Pembayaran ({{ selectedPaymentMethod.toUpperCase() }})</label>
+
+                    <div v-if="!paymentProofPreview" class="file-dropzone"
+                        :class="{ 'has-error': errors.paymentProof }">
+                        <input type="file" accept="image/png, image/jpeg, image/webp" :disabled="isUploadingProof"
+                            @change="handleFileChange" />
+                        <span v-if="isUploadingProof"><i class="bi bi-arrow-repeat"></i> Mengunggah...</span>
+                        <span v-else><i class="bi bi-cloud-arrow-up"></i> Pilih Gambar (Max 2MB)</span>
+                    </div>
+
+                    <div v-else class="proof-preview">
+                        <img :src="paymentProofPreview" alt="Preview Bukti Pembayaran" />
+                        <button type="button" class="btn-remove-proof" @click="removePaymentProof">
+                            <i class="bi bi-trash"></i> Hapus
+                        </button>
+                    </div>
+                    <p v-if="errors.paymentProof" class="error-text">{{ errors.paymentProof[0] }}</p>
+                </div>
+
+                <p v-if="errors.status" class="error-text">{{ errors.status[0] }}</p>
+
                 <div class="action-grid">
-                    <Button variant="primary-solid">Place Order</Button>
-                    <Button variant="border-primary">
+                    <Button variant="primary-solid" :disabled="isUploadingProof" @click="submit('paid')">Place
+                        Order</Button>
+                    <Button variant="border-primary" :disabled="isUploadingProof" title="Simpan sebagai Draft"
+                        @click="submit('draft')">
                         <i class="bi bi-journal"></i>
                     </Button>
                 </div>
@@ -306,6 +495,7 @@ watch(discount, () => {
     height: 95vh;
     position: sticky;
     top: 24px;
+    overflow-y: auto;
 }
 
 .identity {
@@ -352,8 +542,9 @@ watch(discount, () => {
     display: flex;
     flex-direction: column;
     gap: 20px;
-    overflow-y: scroll;
-    height: 50vh;
+    overflow-y: auto;
+    min-height: 150px;
+    max-height: 40vh;
 }
 
 .item {
@@ -413,7 +604,7 @@ watch(discount, () => {
     gap: 10px;
 }
 
-.item-qty {
+.item-quantity {
     border: 1px solid #E0E0E0;
     padding: 8px 20px;
     border-radius: 6px;
@@ -423,6 +614,22 @@ watch(discount, () => {
     font-size: 12px;
     font-weight: 500;
     color: #333333;
+}
+
+.customers {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.customer-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: #555555;
+    margin-bottom: 10px;
 }
 
 .payments {
@@ -446,7 +653,91 @@ watch(discount, () => {
 }
 
 .select-wrapper {
+    margin-bottom: 12px;
+}
+
+.error-text {
+    color: #dc2626;
+    font-size: 12px;
+    margin: 4px 0 8px 0;
+}
+
+.proof-upload-wrapper {
     margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.proof-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #444;
+}
+
+.file-dropzone {
+    position: relative;
+    border: 1.5px dashed #ccc;
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+    font-size: 12px;
+    color: #666;
+    cursor: pointer;
+    background-color: #fafafa;
+    transition: border-color 0.2s;
+}
+
+.file-dropzone.has-error {
+    border-color: #dc2626;
+    background-color: #fef2f2;
+}
+
+.file-dropzone:hover {
+    border-color: var(--primary, #ff5700);
+}
+
+.file-dropzone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+}
+
+.proof-preview {
+    position: relative;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #f9f9f9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    gap: 8px;
+}
+
+.proof-preview img {
+    max-width: 100%;
+    max-height: 120px;
+    object-fit: contain;
+    border-radius: 4px;
+}
+
+.btn-remove-proof {
+    background: #fee2e2;
+    color: #dc2626;
+    border: none;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
 }
 
 .action-grid {
@@ -458,7 +749,6 @@ watch(discount, () => {
 .action-grid button:nth-child(1) {
     width: 100%;
 }
-
 
 @media screen and (max-width: 991.98px) {
     .page-body {
