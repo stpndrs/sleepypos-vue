@@ -12,7 +12,9 @@
   "dependencies": {
     "apexcharts": "^8.2.0",
     "autoprefixer": "^10.6.1",
+    "axios": "^1.22.0",
     "chart.js": "^4.5.1",
+    "dotenv": "^18.0.10",
     "postcss": "^8.5.29",
     "tailwindcss": "^4.3.3",
     "vue": "rc",
