@@ -7,6 +7,10 @@ defineProps({
     label: {
         type: String,
         default: 'Antara tanggal'
+    },
+    error: {
+        type: [String, Array],
+        default: ''
     }
 });
 
@@ -14,15 +18,18 @@ defineEmits(['update:startDate', 'update:endDate']);
 </script>
 
 <template>
-    <div class="form-field">
+    <div class="form-field" :class="{ 'has-error': !!error }">
         <label v-if="label">{{ label }}</label>
         <div class="form-group-range">
-            <InputDate :modelValue="startDate" @update:modelValue="$emit('update:startDate', $event)"
-                placeholder="Tanggal awal" />
+            <InputDate :modelValue="startDate" :hasError="!!error"
+                @update:modelValue="$emit('update:startDate', $event)" placeholder="Tanggal awal" />
             <span class="range-separator">—</span>
-            <InputDate :modelValue="endDate" @update:modelValue="$emit('update:endDate', $event)"
+            <InputDate :modelValue="endDate" :hasError="!!error" @update:modelValue="$emit('update:endDate', $event)"
                 placeholder="Tanggal akhir" />
         </div>
+        <span v-if="Array.isArray(error) ? error.length > 0 : !!error" class="error-message">
+            {{ Array.isArray(error) ? error.join('. ') : error }}
+        </span>
     </div>
 </template>
 
@@ -48,5 +55,10 @@ label {
 
 .range-separator {
     color: #BFBFBF;
+}
+
+.error-message {
+    font-size: 12px;
+    color: #e53935;
 }
 </style>

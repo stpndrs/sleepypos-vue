@@ -7,77 +7,65 @@ import Link from '@/components/Link.vue';
 import { useRouter } from 'vue-router';
 import Button from '@/components/Button.vue';
 import SelectInput from '@/components/SelectInput.vue';
+import axios from 'axios';
+import { useToast } from '@/composables/useToast';
 
 function formatRupiah(value) {
     return 'Rp' + new Intl.NumberFormat('id-ID').format(value ?? 0);
 }
-
+const { addToast } = useToast()
 const router = useRouter()
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
 const selectedCategory = ref('');
-const categoryOptions = ['Makanan', 'Minuman'];
+const categoryOptions = ['makanan', 'minuman', 'paket'];
 
-const products = ref([
-    {
-        id: 1,
-        code: 'F0001',
-        name: 'Cheesecuit 1',
-        unit: 'Pcs',
-        price: 6000,
-        category: 'Makanan',
-        notes: 'Catatan hehe',
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/1/image',
-        isActive: true
-    },
-    {
-        id: 2,
-        code: 'F0001',
-        name: 'Cheesecuit 1',
-        unit: 'Pcs',
-        price: 6000,
-        category: 'Makanan',
-        notes: 'Catatan hehe',
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/1/image',
-        isActive: true
-    },
-    {
-        id: 3,
-        code: 'F0001',
-        name: 'Cheesecuit 1',
-        unit: 'Pcs',
-        price: 6000,
-        category: 'Makanan',
-        notes: 'Catatan hehe',
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/1/image',
-        isActive: true
-    },
-    {
-        id: 4,
-        code: 'F0001',
-        name: 'Cheesecuit 1',
-        unit: 'Pcs',
-        price: 6000,
-        category: 'Makanan',
-        notes: 'Catatan hehe',
-        image: 'https://api-pos.fadhilahnaf.my.id/api/products/1/image',
-        isActive: false
-    },
-]);
+const products = ref([]);
+const totalItems = ref(0);
+const totalPages = ref(1);
 
-const totalItems = ref(products.value.length);
-const totalPages = computed(() => Math.max(1, Math.ceil(totalItems.value / perPage.value)));
+async function fetchData() {
+    const params = {
+        page: currentPage.value,
+        limit: perPage.value,
+        category: selectedCategory.value
+    };
 
-function fetchData() {
-    //Mungkin bisa di ganti ke getdata di api nanti
-    totalItems.value = products.value.length;
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
 
-    const start = (currentPage.value - 1) * perPage.value;
-    const end = start + perPage.value;
+    if (selectedCategory.value !== '') {
+        params.category = selectedCategory.value;
+    }
 
-    products.value = products.value.slice(start, end);
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/products`, { params });
+        const result = response.data.data;
+        const meta = result.meta;
+
+        products.value = result.items;
+        totalItems.value = meta.total;
+        totalPages.value = meta.totalPages;
+    } catch (error) {
+        console.error('Gagal mengambil data produk:', error);
+    }
 }
+
+watch([currentPage, perPage], fetchData, { immediate: true });
+
+let searchTimeout = null;
+watch([searchQuery, selectedCategory], () => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+        if (currentPage.value !== 1) {
+            currentPage.value = 1;
+        } else {
+            fetchData();
+        }
+    }, 300);
+});
 
 const imageUrl = ref(null);
 
@@ -89,8 +77,21 @@ function closeImage() {
     imageUrl.value = null;
 }
 
-function toggleStatus(id) {
-    alert("Halo")
+async function toggleStatus(id, isActive) {
+    await axios.patch(`${import.meta.env.VITE_APP_API_URL}/products/${id}/status`, {
+        isActive: isActive,
+    })
+        .then((a) => {
+            fetchData()
+            addToast(a.data.message, 'success')
+        })
+        .catch(e => {
+            if (e.status === 400) {
+                errors.value = e.response.data.errors
+            }
+            addToast(e.response.data.message, 'danger')
+            console.error(e.response)
+        })
 }
 
 watch([currentPage, perPage], fetchData, { immediate: true });
@@ -110,14 +111,15 @@ watch([currentPage, perPage], fetchData, { immediate: true });
         <section class="page-body">
             <section class="filters">
                 <SearchInput v-model="searchQuery" placeholder="Cari data berdasarkan nama atau kode produk" />
-                <SelectInput v-model="selectedCategory" placeholder="Pilih Status" :options="categoryOptions" />
+                <SelectInput v-model="selectedCategory" placeholder="Pilih Kategori Makanan"
+                    :options="categoryOptions" />
             </section>
             <section class="data">
                 <ObjectTable :head="[
                     'KODE PRODUK',
                     'NAMA',
-                    'SATUAN',
                     'HARGA',
+                    'SATUAN',
                     'KATEGORI',
                     'CATATAN',
                     'FOTO PRODUK',
@@ -139,7 +141,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                                 <i class="bi bi-pencil"></i>
                             </Button>
                             <Button :variant="row.isActive ? 'primary-solid' : 'border-danger'"
-                                @click="toggleStatus(row.id)">
+                                @click="toggleStatus(row.id, !row.isActive)">
                                 <i class="bi bi-power"></i>
                             </Button>
                         </div>
@@ -174,7 +176,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
 }
 
 .filters {
-    width: 40%;
+    width: 50%;
 }
 
 .pagination-container {
