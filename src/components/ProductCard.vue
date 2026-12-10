@@ -1,4 +1,5 @@
 <script setup>
+import { computed, ref } from 'vue';
 import Button from '@/components/Button.vue';
 
 const props = defineProps({
@@ -9,13 +10,29 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['add']);
+
+const hasImageError = ref(false);
+
+const productImageUrl = computed(() => {
+    const rawPath = props.products.images || props.products.image;
+    if (!rawPath || hasImageError.value) return null;
+    if (rawPath.startsWith('http') || rawPath.startsWith('blob:')) return rawPath;
+
+    const baseUrl = import.meta.env.VITE_APP_API_URL.replace(/\/api\/?$/, '');
+    return `${baseUrl}${rawPath}`;
+});
 </script>
 
 <template>
     <div class="products-card">
         <!-- Header / Gambar Produk -->
         <div class="card-header">
-            <img :src="products.image" :alt="products.name" class="product-image">
+            <img v-if="productImageUrl" :src="productImageUrl" :alt="products.name" class="product-image"
+                @error="hasImageError = true">
+            <div v-else class="image-placeholder">
+                <i class="bi bi-image"></i>
+                <span>Tidak ada gambar</span>
+            </div>
         </div>
 
         <!-- Body / Detail Produk -->
@@ -58,12 +75,29 @@ const emit = defineEmits(['add']);
     align-items: center;
     margin-bottom: 16px;
     aspect-ratio: 1 / 1;
+    background-color: #FAFAFA;
+    border-radius: 10px;
+    overflow: hidden;
 }
 
 .product-image {
     width: 100%;
     height: 100%;
     object-fit: contain;
+}
+
+.image-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: #B0B0B0;
+    font-size: 12px;
+}
+
+.image-placeholder i {
+    font-size: 28px;
 }
 
 .card-body {

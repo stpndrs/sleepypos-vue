@@ -67,10 +67,17 @@ watch([searchQuery, selectedCategory], () => {
     }, 300);
 });
 
+function resolveImageUrl(path) {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    const baseUrl = import.meta.env.VITE_APP_API_URL.replace(/\/api\/?$/, '');
+    return `${baseUrl}${path}`;
+}
+
 const imageUrl = ref(null);
 
 function openImage(url) {
-    imageUrl.value = url;
+    imageUrl.value = resolveImageUrl(url);
 }
 
 function closeImage() {
@@ -126,9 +133,9 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                     'AKSI',
                 ]" :items="products" :hide="['id', 'isActive', 'inventories']">
                     <template #cell-price="{ row }">{{ formatRupiah(row.price) }}</template>
-                    <template #cell-image="{ row }">
+                    <template #cell-images="{ row }">
                         <div class="action-buttons">
-                            <Button v-if="row.image" variant="primary-solid" @click="openImage(row.image)">
+                            <Button v-if="row.images" variant="primary-solid" @click="openImage(row.images)">
                                 <i class="bi bi-image"></i>
                             </Button>
                             <span v-else>-</span>
