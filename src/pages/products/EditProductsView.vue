@@ -2,21 +2,65 @@
 import Button from '@/components/Button.vue'
 import InputText from '@/components/InputText.vue'
 import SelectInput from '@/components/SelectInput.vue'
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useToast } from '@/composables/useToast'
+import axios from 'axios'
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
+const { addToast } = useToast()
 const router = useRouter()
+const route = useRoute()
+const categories = ref(['makanan', 'minuman', 'paket'])
+const units = ref(['pcs', 'pack'])
 
-const typeId = ref(1)
-const categoryId = ref(1)
-const unitId = ref(1)
-const name = ref('Ciscuit')
-const price = ref(8000)
+const errors = ref([])
+
+const category = ref()
+const unit = ref()
+const name = ref()
+const price = ref()
 const images = ref()
 const notes = ref()
 
-const submit = async () => {
-    alert("Halo")
+async function fetchData() {
+    await axios.get(`${import.meta.env.VITE_APP_API_URL}/products/${route.params.id}`)
+        .then((a) => {
+            const result = a.data.data.items;
+
+            name.value = result.name
+            unit.value = result.unit
+            category.value = result.category
+            price.value = result.price
+            notes.value = result.notes
+        }).catch((e) => {
+            addToast(e.response.data.message, 'danger')
+            console.error(e.response)
+        })
+}
+
+onMounted(async () => {
+    await fetchData()
+})
+
+
+async function submit() {
+    await axios.put(`${import.meta.env.VITE_APP_API_URL}/products/${route.params.id}`, {
+        name: name.value,
+        price: price.value,
+        unit: unit.value,
+        category: category.value,
+    })
+        .then((a) => {
+            addToast(a.data.message, 'success')
+            router.push({ name: 'products-view' })
+        })
+        .catch(e => {
+            if (e.status === 400) {
+                errors.value = e.response.data.errors
+            }
+            addToast(e.response.data.message, 'danger')
+            console.error(e.response)
+        })
 }
 
 </script>
@@ -33,53 +77,20 @@ const submit = async () => {
             <form action="#" method="post" @submit.prevent="submit">
                 <section class="form-body">
                     <div class="col">
-                        <SelectInput label="Tipe Produk" v-model="typeId" :required="true" placeholder="Pilih Tipe"
-                            :options="[
-                                {
-                                    label: 'Satuan',
-                                    value: 1
-                                },
-                                {
-                                    label: 'Paket',
-                                    value: 1
-                                },
-                            ]" />
-                        <SelectInput label="Kategori Produk" v-model="categoryId" :required="true"
-                            placeholder="Pilih Kategori" :options="[
-                                {
-                                    label: 'Makanan',
-                                    value: 1
-                                },
-                                {
-                                    label: 'Minuman',
-                                    value: 1
-                                },
-                                {
-                                    label: 'Paket',
-                                    value: 1
-                                },
-                            ]" />
-                        <SelectInput label="Satuan Produk" v-model="unitId" :required="true" placeholder="Pilih Satuan"
-                            :options="[
-                                {
-                                    label: 'Pcs',
-                                    value: 1
-                                },
-                                {
-                                    label: 'Pax',
-                                    value: 1
-                                },
-                            ]" />
+                        <SelectInput label="Kategori Produk" v-model="category" :required="true"
+                            placeholder="Pilih Kategori" :options="categories" :error="errors.category" />
+                        <SelectInput label="Satuan Produk" v-model="unit" :required="true" placeholder="Pilih Satuan"
+                            :options="units" :error="errors.unit" />
                         <InputText label="Nama Produk" v-model="name" :required="true" placeholder="Nama produk"
-                            type="text" />
+                            type="text" :error="errors.name" />
                     </div>
                     <div class="col">
                         <InputText label="Harga Produk" v-model="price" :required="true" placeholder="Harga produk"
-                            type="number" />
+                            type="number" :error="errors.price" />
                         <InputText label="Upload gambar Produk" v-model="images" :required="false"
-                            placeholder="Upload gambar produk" type="file" />
+                            placeholder="Upload gambar produk" type="file" :error="errors.images" />
                         <InputText label="Catatan Produk" v-model="notes" :required="false" placeholder="Catatan produk"
-                            type="textarea" />
+                            type="textarea" :error="errors.notes" />
                     </div>
                 </section>
                 <section class="form-footer">
