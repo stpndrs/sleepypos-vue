@@ -1,19 +1,22 @@
 <script setup>
 import { computed } from 'vue';
 import Button from '@/components/Button.vue'
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 
 const router = useRouter()
-const route = useRoute()
 
 const props = defineProps({
     transaction: {
         type: Object,
         required: true
+    },
+    isCanceling: {
+        type: Boolean,
+        default: false
     }
 });
 
-defineEmits(['detail', 'cancel']);
+const emit = defineEmits(['detail', 'cancel']);
 
 const statusClass = computed(() => {
     switch (props.transaction.status?.toLowerCase()) {
@@ -63,13 +66,14 @@ const statusClass = computed(() => {
                 </Button>
                 <Button variant="border-primary"
                     @click="router.push({ name: 'edit-sales-view', params: { id: transaction.id } })"
-                    v-if="transaction.status == 'Draft'">
+                    v-if="transaction.status?.toLowerCase() === 'draft'">
                     Edit transaksi
                 </Button>
             </div>
 
-            <Button variant="border-danger">
-                Batalkan transaksi
+            <Button v-if="transaction.status?.toLowerCase() === 'draft'" variant="border-danger" :disabled="isCanceling"
+                @click="emit('cancel', transaction)">
+                {{ isCanceling ? 'Membatalkan...' : 'Batalkan transaksi' }}
             </Button>
         </div>
     </div>

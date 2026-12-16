@@ -34,6 +34,10 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    error: {
+        type: [String, Array],
+        default: ''
+    }
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -48,14 +52,17 @@ function onInput(e) {
 </script>
 
 <template>
-    <div class="field">
+    <div class="field" :class="{ 'has-error': !!error }">
         <label v-if="label" :for="inputId">
             {{ label }} <span v-if="required" class="required">*</span>
         </label>
         <input v-if="type !== 'textarea'" :id="inputId" :type="type" :value="modelValue" :placeholder="placeholder"
-            :min="min" :required="required" :disabled="isDisabled" @input="onInput" />
-        <textarea v-else :id="inputId" :type="type" :value="modelValue" :placeholder="placeholder" :min="min"
-            :required="required" :disabled="isDisabled" @input="onInput"></textarea>
+            :min="min" :disabled="isDisabled" @input="onInput" />
+        <textarea v-else :id="inputId" :value="modelValue" :placeholder="placeholder" :disabled="isDisabled"
+            @input="onInput"></textarea>
+        <span v-if="Array.isArray(error) ? error.length > 0 : !!error" class="error-message">
+            {{ Array.isArray(error) ? error.join('. ') : error }}
+        </span>
     </div>
 </template>
 
@@ -88,6 +95,7 @@ textarea {
     border-radius: 12px;
     font-family: 'Poppins', sans-serif;
     font-size: 14px;
+    transition: border-color 0.2s, background-color 0.2s;
 }
 
 textarea {
@@ -95,7 +103,21 @@ textarea {
     height: 150px !important;
 }
 
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
     color: #8a8a8a;
+}
+
+.has-error input,
+.has-error textarea {
+    border-color: #e53935;
+    background-color: #fff8f8;
+}
+
+.error-message {
+    font-family: 'Poppins', sans-serif;
+    font-size: 12px;
+    color: #e53935;
+    margin-top: -2px;
 }
 </style>

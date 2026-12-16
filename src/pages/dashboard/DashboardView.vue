@@ -5,6 +5,7 @@ import Chart from '@/components/Chart.vue';
 import TableComponent from '@/components/TableComponent.vue';
 import SearchInput  from '@/components/SearchInput.vue';
 import DateRangeInput from '@/components/DateRangeInput.vue';
+import Table from '@/components/Table.vue';
 
 </script>
 
@@ -48,7 +49,7 @@ import DateRangeInput from '@/components/DateRangeInput.vue';
       </div>
 
       <div class="table-section">
-        <TableComponent />
+        <Table />
       </div>
 
     </section>

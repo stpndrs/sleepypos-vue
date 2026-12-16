@@ -9,25 +9,31 @@ export default {
   props: {
     type: {
       type: String,
-      default: 'line'
-    }
-  },
-  data() {
-    return {
-      series: [
+      default: 'line',
+    },
+    series: {
+      type: Array,
+      default: () => [
         {
           name: 'Sales',
-          data: [20, 50, 60,70],
+          data: [20, 50, 60, 70],
         },
       ],
-      yaxis:{
-        min: 10,
-        max: 50,
-      },
-      chartOptions: {
+    },
+    categories: {
+      type: Array,
+      default: () => [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ],
+    },
+  },
+  computed: {
+    chartOptions() {
+      return {
         chart: {
           height: 350,
-          type: 'line',
+          type: this.type,
           zoom: {
             enabled: false,
           },
@@ -39,20 +45,17 @@ export default {
           curve: 'straight',
         },
         xaxis: {
-          categories: [
-            'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-            'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-          ],
+          categories: this.categories,
         },
-      },
-    }
+      }
+    },
   },
 }
 </script>
 
 <template>
   <div>
-    <apexchart 
+    <apexchart
       :type="type"
       height="300"
       :series="series"

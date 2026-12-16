@@ -1,12 +1,14 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted, watch } from 'vue';
+import axios from 'axios';
 import DateRangeInput from '@/components/DateRangeInput.vue';
 import SearchInput from '@/components/SearchInput.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import TransactionCard from '@/components/TransactionCard.vue';
-import Button from '@/components/Button.vue';
-import router from '@/router';
 import Link from '@/components/Link.vue';
+import { useToast } from '@/composables/useToast.js';
+
+const { addToast } = useToast();
 
 // Filter States
 const startDate = ref('');
@@ -14,96 +16,106 @@ const endDate = ref('');
 const searchQuery = ref('');
 const selectedStatus = ref('');
 
-// Status Options
-const statusOptions = ['Draft', 'Pending', 'Paid', 'Cancel'];
+const statusOptions = ['draft', 'po', 'paid', 'cancel'];
 
-// Dummy Data
-const transactions = ref([
-    {
-        id: 1,
-        code: '#P0001',
-        status: 'Draft',
-        customerName: 'Budiman',
-        date: '30 September 2026',
-        items: [
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 }
-        ],
-        totalPrice: 18000
-    },
-    {
-        id: 2,
-        code: '#P0002',
-        status: 'Draft',
-        customerName: 'Budiman',
-        date: '30 September 2026',
-        items: [
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 }
-        ],
-        totalPrice: 18000
-    },
-    {
-        id: 3,
-        code: '#P0002',
-        status: 'Paid',
-        customerName: 'Budiman',
-        date: '30 September 2026',
-        items: [
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 }
-        ],
-        totalPrice: 18000
-    },
-    {
-        id: 4,
-        code: '#P0002',
-        status: 'Cancel',
-        customerName: 'Budiman',
-        date: '30 September 2026',
-        items: [
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 }
-        ],
-        totalPrice: 18000
-    },
-    {
-        id: 5,
-        code: '#P0002',
-        status: 'Pending',
-        customerName: 'Budiman',
-        date: '30 September 2026',
-        items: [
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 }
-        ],
-        totalPrice: 18000
-    },
-    {
-        id: 2,
-        code: '#P0002',
-        status: 'Draft',
-        customerName: 'Budiman',
-        date: '30 September 2026',
-        items: [
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 },
-            { name: 'Cheesecuit 1', qty: 1 }
-        ],
-        totalPrice: 18000
-    },
-]);
+const transactions = ref([]);
+const isLoading = ref(false);
+const isCancelingId = ref(null);
+
+function formatDate(dateString) {
+    if (!dateString) return '-';
+    return new Date(dateString).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+}
+
+function formatStatus(status) {
+    if (!status) return '-';
+    return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
+}
+
+async function fetchTransactions() {
+    isLoading.value = true;
+
+    const params = {
+        limit: 1000,
+    };
+
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
+
+    if (selectedStatus.value !== '') {
+        params.status = selectedStatus.value.toLowerCase();
+    }
+
+    if (startDate.value !== '') {
+        params.startDate = startDate.value;
+    }
+
+    if (endDate.value !== '') {
+        params.endDate = endDate.value;
+    }
+
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/sales`, { params });
+        const rawItems = response.data.data?.items || response.data.data || [];
+
+        transactions.value = rawItems.map((item) => ({
+            id: item.id,
+            code: item.code,
+            status: formatStatus(item.status),
+            customerName: item.customerName || item.cashier?.name || '',
+            date: formatDate(item.createdAt),
+            items: (item.saleDetails || []).map((detail) => ({
+                name: detail.product?.name || '-',
+                qty: detail.quantity,
+            })),
+            totalPrice: item.totalPrice,
+            raw: item,
+        }));
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data transaksi', 'danger');
+        console.error('Gagal mengambil data transaksi:', error);
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+// Fungsi Cancel Transaksi (PATCH /sales/:id/cancel)
+async function handleCancelTransaction(transaction) {
+    const saleId = typeof transaction === 'object' ? transaction.id : transaction;
+    if (!saleId || isCancelingId.value === saleId) return;
+
+    const confirmed = window.confirm('Apakah Anda yakin ingin membatalkan transaksi ini?');
+    if (!confirmed) return;
+
+    isCancelingId.value = saleId;
+    try {
+        const response = await axios.patch(
+            `${import.meta.env.VITE_APP_API_URL}/sales/${saleId}/cancel`,
+            { status: 'cancel' }
+        );
+
+        addToast(response.data?.message || 'Transaksi berhasil dibatalkan!', 'success');
+        await fetchTransactions();
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal membatalkan transaksi', 'danger');
+        console.error('Gagal membatalkan transaksi:', error);
+    } finally {
+        isCancelingId.value = null;
+    }
+}
+
+watch([startDate, endDate, searchQuery, selectedStatus], () => {
+    fetchTransactions();
+});
+
+onMounted(() => {
+    fetchTransactions();
+});
 </script>
 
 <template>
@@ -114,7 +126,8 @@ const transactions = ref([
                 <p class="page-description">Riwayat transaksi penjualan pada sleepy-pos</p>
             </div>
             <div class="page-action">
-                <Link routeName="report-sales-view" variant="primary"><i class="bi bi-bar-chart-steps"></i> Lihat Laporan Penjualan</Link>
+                <Link routeName="report-sales-view" variant="primary"><i class="bi bi-bar-chart-steps"></i> Lihat
+                    Laporan Penjualan</Link>
                 <Link routeName="create-sales-view" variant="primary">Tambah Transaksi</Link>
             </div>
         </section>
@@ -126,7 +139,8 @@ const transactions = ref([
                 <SelectInput v-model="selectedStatus" placeholder="Pilih Status" :options="statusOptions" />
             </section>
             <section class="data">
-                <TransactionCard v-for="item in transactions" :key="item.id" :transaction="item" />
+                <TransactionCard v-for="item in transactions" :key="item.id" :transaction="item"
+                    :is-canceling="isCancelingId === item.id" @cancel="handleCancelTransaction" />
             </section>
         </section>
     </div>
