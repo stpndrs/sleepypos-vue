@@ -1,6 +1,7 @@
 <script setup>
 import BackLink from '@/components/BackLink.vue';
 import Button from '@/components/Button.vue';
+import InputFile from '@/components/InputFile.vue';
 import InputText from '@/components/InputText.vue';
 import ProductCard from '@/components/ProductCard.vue';
 import SearchInput from '@/components/SearchInput.vue';
@@ -19,9 +20,8 @@ const categoryOptions = ref(['makanan', 'minuman', 'Paket'])
 const selectedPaymentMethod = ref('')
 const paymentMethodOptions = ref(['cash', 'transfer', 'qris'])
 
-// State untuk Bukti Pembayaran (hasil response upload)
-const isUploadingProof = ref(false)
-const paymentProofPreview = ref(null)
+const isRemovingProof = ref(false)
+const selectedFile = ref(null)
 const uploadedProof = ref({
     filename: null,
     path: null
@@ -33,7 +33,7 @@ const transactionCode = ref('')
 const subTotal = ref(0)
 const discount = ref(0)
 const total = ref(0)
-const errors = ref([])
+const errors = ref({})
 
 const isSummaryOpen = ref(false)
 
@@ -92,60 +92,57 @@ async function fetchTransactionCode() {
     }
 }
 
-async function handleFileChange(event) {
-    const file = event.target.files[0]
-    if (!file) return
-
-    if (file.size > 2 * 1024 * 1024) {
-        addToast('Ukuran file maksimal 2MB!', 'danger')
-        event.target.value = ''
-        return
-    }
-
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-        addToast('Format gambar harus JPG, PNG, atau WEBP!', 'danger')
-        event.target.value = ''
-        return
-    }
-
-    const formData = new FormData()
-    formData.append('paymentProof', file)
-
-    isUploadingProof.value = true
-    try {
-        const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/sales/upload-proof`, formData)
-        const data = res.data.data
-
-        uploadedProof.value = {
-            filename: data.filename,
-            path: data.path
-        }
-        paymentProofPreview.value = URL.createObjectURL(file)
-
+function onFileChange(file) {
+    selectedFile.value = file
+    if (file) {
+        uploadedProof.value = { filename: null, path: null }
         if (errors.value.paymentProof) {
             delete errors.value.paymentProof
         }
-        addToast(res.data.message || 'Bukti pembayaran berhasil diunggah', 'success')
-    } catch (err) {
-        event.target.value = ''
-        addToast(err.response?.data?.message || 'Gagal mengunggah bukti pembayaran', 'danger')
-        console.error(err)
-    } finally {
-        isUploadingProof.value = false
     }
 }
 
-function removePaymentProof() {
+async function uploadProof() {
+    if (uploadedProof.value.path) return uploadedProof.value
+    if (!selectedFile.value) return { filename: null, path: null }
+
+    const formData = new FormData()
+    formData.append('paymentProof', selectedFile.value)
+
+    const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/sales/upload-proof`, formData)
+    const data = res.data.data
+
+    uploadedProof.value = {
+        filename: data.filename,
+        path: data.path
+    }
+    return uploadedProof.value
+}
+
+async function handleRemoveProof() {
+    if (uploadedProof.value.filename) {
+        isRemovingProof.value = true
+        try {
+            const res = await axios.delete(
+                `${import.meta.env.VITE_APP_API_URL}/sales/remove-proof`,
+                { params: { filename: uploadedProof.value.filename } }
+            )
+            addToast(res.data.message || 'Bukti pembayaran berhasil dihapus', 'success')
+        } catch (err) {
+            addToast(err.response?.data?.message || 'Gagal menghapus bukti pembayaran', 'danger')
+            console.error(err.response || err)
+        } finally {
+            isRemovingProof.value = false
+        }
+    }
+
+    selectedFile.value = null
     uploadedProof.value = { filename: null, path: null }
-    if (paymentProofPreview.value && paymentProofPreview.value.startsWith('blob:')) {
-        URL.revokeObjectURL(paymentProofPreview.value)
-    }
-    paymentProofPreview.value = null
 }
 
-watch(selectedPaymentMethod, (newVal) => {
+watch(selectedPaymentMethod, async (newVal) => {
     if (newVal === 'cash') {
-        removePaymentProof()
+        await handleRemoveProof()
     }
     if (errors.value.paymentMethod) {
         delete errors.value.paymentMethod
@@ -156,43 +153,46 @@ const submit = async (transactionStatus = 'paid') => {
     errors.value = {}
     const method = selectedPaymentMethod.value ? selectedPaymentMethod.value.toLowerCase() : ''
 
-    if (transactionStatus === 'paid' && method && method !== 'cash' && !uploadedProof.value.path) {
+    if (transactionStatus === 'paid' && method && method !== 'cash' && !selectedFile.value && !uploadedProof.value.path) {
         errors.value.paymentProof = ['Bukti pembayaran wajib diunggah untuk metode Transfer/QRIS']
         addToast('Unggah bukti pembayaran untuk metode Transfer/QRIS!', 'danger')
         return
     }
 
-    const payload = {
-        code: transactionCode.value,
-        customerName: customerName.value,
-        customerPhone: customerPhone.value ? String(customerPhone.value) : '',
-        totalPrice: Math.round(total.value),
-        discount: Math.round(Number(discount.value) || 0),
-        paymentMethod: method,
-        proofPayment: uploadedProof.value.path,
-        fileName: uploadedProof.value.filename,
-        status: transactionStatus,
-        saleDetails: selectedItems.value.map(item => ({
-            productId: item.productId,
-            quantity: Number(item.quantity),
-            unitPrice: Number(item.price),
-            subtotal: Number(item.subtotal),
-            productUnit: item.productUnit
-        }))
-    }
+    try {
+        const proofData = method && method !== 'cash'
+            ? await uploadProof()
+            : { filename: null, path: null }
 
-    await axios.post(`${import.meta.env.VITE_APP_API_URL}/sales`, payload)
-        .then((res) => {
-            addToast(res.data.message || 'Transaksi berhasil disimpan!', 'success')
-            router.push({ name: 'sales-view' })
-        })
-        .catch(e => {
-            if (e.response?.status === 400) {
-                errors.value = e.response.data.errors || {}
-            }
-            addToast(e.response?.data?.message || 'Gagal menyimpan transaksi', 'danger')
-            console.error(e.response)
-        })
+        const payload = {
+            code: transactionCode.value,
+            customerName: customerName.value,
+            customerPhone: customerPhone.value ? String(customerPhone.value) : '',
+            totalPrice: Math.round(total.value),
+            discount: Math.round(Number(discount.value) || 0),
+            paymentMethod: method,
+            proofPayment: proofData.path,
+            fileName: proofData.filename,
+            status: transactionStatus,
+            saleDetails: selectedItems.value.map(item => ({
+                productId: item.productId,
+                quantity: Number(item.quantity),
+                unitPrice: Number(item.price),
+                subtotal: Number(item.subtotal),
+                productUnit: item.productUnit
+            }))
+        }
+
+        const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/sales`, payload)
+        addToast(res.data.message || 'Transaksi berhasil disimpan!', 'success')
+        router.push({ name: 'sales-view' })
+    } catch (e) {
+        if (e.response?.status === 400) {
+            errors.value = e.response.data.errors || {}
+        }
+        addToast(e.response?.data?.message || 'Gagal menyimpan transaksi', 'danger')
+        console.error(e.response || e)
+    }
 }
 
 onMounted(async () => {
@@ -420,31 +420,19 @@ watch(discount, () => {
 
                 <div v-if="selectedPaymentMethod === 'transfer' || selectedPaymentMethod === 'qris'"
                     class="proof-upload-wrapper">
-                    <label class="proof-label">Bukti Pembayaran ({{ selectedPaymentMethod.toUpperCase() }})</label>
-
-                    <div v-if="!paymentProofPreview" class="file-dropzone"
-                        :class="{ 'has-error': errors.paymentProof }">
-                        <input type="file" accept="image/png, image/jpeg, image/webp" :disabled="isUploadingProof"
-                            @change="handleFileChange" />
-                        <span v-if="isUploadingProof"><i class="bi bi-arrow-repeat"></i> Mengunggah...</span>
-                        <span v-else><i class="bi bi-cloud-arrow-up"></i> Pilih Gambar (Max 2MB)</span>
-                    </div>
-
-                    <div v-else class="proof-preview">
-                        <img :src="paymentProofPreview" alt="Preview Bukti Pembayaran" />
-                        <button type="button" class="btn-remove-proof" @click="removePaymentProof">
-                            <i class="bi bi-trash"></i> Hapus
-                        </button>
-                    </div>
-                    <p v-if="errors.paymentProof" class="error-text">{{ errors.paymentProof[0] }}</p>
+                    <InputFile :modelValue="selectedFile" @update:modelValue="onFileChange"
+                        :label="`Bukti Pembayaran (${selectedPaymentMethod.toUpperCase()})`" inputId="paymentProof"
+                        :required="true" :disabled="isRemovingProof" :error="errors.paymentProof"
+                        @remove="handleRemoveProof" />
                 </div>
 
                 <p v-if="errors.status" class="error-text">{{ errors.status[0] }}</p>
 
                 <div class="action-grid">
-                    <Button variant="primary-solid" :disabled="isUploadingProof" @click="submit('paid')">Place
-                        Order</Button>
-                    <Button variant="border-primary" :disabled="isUploadingProof" title="Simpan sebagai Draft"
+                    <Button variant="primary-solid" :disabled="isRemovingProof" @click="submit('paid')">
+                        Place Order
+                    </Button>
+                    <Button variant="border-primary" :disabled="isRemovingProof" title="Simpan sebagai Draft"
                         @click="submit('draft')">
                         <i class="bi bi-journal"></i>
                     </Button>
@@ -663,81 +651,7 @@ watch(discount, () => {
 }
 
 .proof-upload-wrapper {
-    margin-bottom: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.proof-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: #444;
-}
-
-.file-dropzone {
-    position: relative;
-    border: 1.5px dashed #ccc;
-    border-radius: 8px;
-    padding: 12px;
-    text-align: center;
-    font-size: 12px;
-    color: #666;
-    cursor: pointer;
-    background-color: #fafafa;
-    transition: border-color 0.2s;
-}
-
-.file-dropzone.has-error {
-    border-color: #dc2626;
-    background-color: #fef2f2;
-}
-
-.file-dropzone:hover {
-    border-color: var(--primary, #ff5700);
-}
-
-.file-dropzone input[type="file"] {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
-    width: 100%;
-    height: 100%;
-}
-
-.proof-preview {
-    position: relative;
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    overflow: hidden;
-    background: #f9f9f9;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 8px;
-    gap: 8px;
-}
-
-.proof-preview img {
-    max-width: 100%;
-    max-height: 120px;
-    object-fit: contain;
-    border-radius: 4px;
-}
-
-.btn-remove-proof {
-    background: #fee2e2;
-    color: #dc2626;
-    border: none;
-    padding: 4px 10px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 4px;
+    margin-bottom: 8px;
 }
 
 .action-grid {
