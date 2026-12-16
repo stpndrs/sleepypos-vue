@@ -180,8 +180,8 @@ onMounted(async () => {
 
                         <InputFile :modelValue="selectedFile" @update:modelValue="onFileChange"
                             :initialPreview="resolveImageUrl(existingImagePath)" label="Upload Gambar Produk"
-                            inputId="images" :required="false" :disabled="isRemovingImage"
-                            :error="errors.images" @remove="handleRemoveImage" />
+                            inputId="images" :required="false" :disabled="isRemovingImage" :error="errors.images"
+                            @remove="handleRemoveImage" />
 
                         <InputText label="Catatan Produk" v-model="notes" :required="false" placeholder="Catatan produk"
                             type="textarea" :error="errors.notes" />
@@ -204,7 +204,11 @@ onMounted(async () => {
 .form-body {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 15px;
+    gap: 20px;
+}
+
+.col .field {
+    margin-bottom: 20px;
 }
 
 @media (max-width: 991.98px) {

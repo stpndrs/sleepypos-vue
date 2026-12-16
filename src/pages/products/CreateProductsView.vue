@@ -145,7 +145,11 @@ const submit = async () => {
 .form-body {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 15px;
+    gap: 20px;
+}
+
+.col .field {
+    margin-bottom: 20px;
 }
 
 @media (max-width: 991.98px) {
