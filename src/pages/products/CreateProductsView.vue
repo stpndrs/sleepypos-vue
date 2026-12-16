@@ -1,5 +1,6 @@
 <script setup>
 import Button from '@/components/Button.vue'
+import InputFile from '@/components/InputFile.vue'
 import InputText from '@/components/InputText.vue'
 import SelectInput from '@/components/SelectInput.vue'
 import { useToast } from '@/composables/useToast'
@@ -17,95 +18,81 @@ const errors = ref({})
 const category = ref('')
 const unit = ref('')
 const name = ref('')
-const price = ref('')
-const images = ref(null)
+const price = ref()
 const notes = ref('')
 
-// State untuk Upload Gambar Produk
-const isUploadingImage = ref(false)
-const imagePreview = ref(null)
-const uploadedImage = ref({
-    filename: null,
-    path: null
-})
+const isRemovingImage = ref(false)
+const selectedFile = ref(null)
+const uploadedPath = ref(null)
 
-async function handleFileChange(event) {
-    const file = event.target.files[0]
-    if (!file) return
-
-    if (file.size > 2 * 1024 * 1024) {
-        addToast('Ukuran file maksimal 2MB!', 'danger')
-        event.target.value = ''
-        return
-    }
-
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-        addToast('Format gambar harus JPG, PNG, atau WEBP!', 'danger')
-        event.target.value = ''
-        return
-    }
-
-    const formData = new FormData()
-    formData.append('image', file)
-
-    isUploadingImage.value = true
-    try {
-        const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/products/upload-image`, formData)
-        const data = res.data.data
-
-        uploadedImage.value = {
-            filename: data.filename,
-            path: data.path
-        }
-        images.value = data.path
-        imagePreview.value = URL.createObjectURL(file)
-
+function onFileChange(file) {
+    selectedFile.value = file
+    if (file) {
+        uploadedPath.value = null
         if (errors.value.images) {
             delete errors.value.images
         }
-        addToast(res.data.message || 'Gambar produk berhasil diunggah', 'success')
-    } catch (err) {
-        event.target.value = ''
-        addToast(err.response?.data?.message || 'Gagal mengunggah gambar produk', 'danger')
-        console.error(err)
-    } finally {
-        isUploadingImage.value = false
     }
 }
 
-function removeImage() {
-    uploadedImage.value = { filename: null, path: null }
-    images.value = null
-    if (imagePreview.value && imagePreview.value.startsWith('blob:')) {
-        URL.revokeObjectURL(imagePreview.value)
+async function uploadImage() {
+    if (uploadedPath.value) return uploadedPath.value
+    if (!selectedFile.value) return null
+
+    const formData = new FormData()
+    formData.append('image', selectedFile.value)
+
+    const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/products/upload-image`, formData)
+    uploadedPath.value = res.data.data?.path || null
+    return uploadedPath.value
+}
+
+async function handleRemoveImage() {
+    if (uploadedPath.value) {
+        isRemovingImage.value = true
+        try {
+            const filename = uploadedPath.value.split('/').pop()
+            const res = await axios.delete(
+                `${import.meta.env.VITE_APP_API_URL}/products/remove-image`,
+                { params: { filename } }
+            )
+            addToast(res.data.message || 'Gambar produk berhasil dihapus', 'success')
+        } catch (err) {
+            addToast(err.response?.data?.message || 'Gagal menghapus gambar dari server', 'danger')
+            console.error(err.response || err)
+        } finally {
+            isRemovingImage.value = false
+        }
     }
-    imagePreview.value = null
+
+    selectedFile.value = null
+    uploadedPath.value = null
 }
 
 const submit = async () => {
     errors.value = {}
+    try {
+        const uploadedImagePath = await uploadImage()
 
-    const payload = {
-        name: name.value,
-        price: Number(price.value),
-        unit: unit.value,
-        category: category.value,
-        images: uploadedImage.value.path,
-        notes: notes.value || null,
+        const payload = {
+            name: name.value,
+            price: price.value ? Number(price.value) : null,
+            unit: unit.value,
+            category: category.value,
+            images: uploadedImagePath,
+            notes: notes.value || null,
+        }
+
+        const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/products`, payload)
+        addToast(res.data.message || 'Produk berhasil disimpan', 'success')
+        router.push({ name: 'products-view' })
+    } catch (err) {
+        if (err.response?.status === 400) {
+            errors.value = err.response.data.errors || {}
+        }
+        addToast(err.response?.data?.message || 'Gagal menyimpan produk', 'danger')
+        console.error(err.response || err)
     }
-
-    await axios.post(`${import.meta.env.VITE_APP_API_URL}/products`, payload)
-        .then((a) => {
-            addToast(a.data.message, 'success')
-            router.push({ name: 'products-view' })
-        })
-        .catch(e => {
-            if (e.response?.status === 400) {
-                errors.value = e.response.data.errors || {}
-            }
-            addToast(e.response?.data?.message || 'Gagal menyimpan produk', 'danger')
-            console.error(e.response)
-        })
 }
 </script>
 
@@ -132,27 +119,9 @@ const submit = async () => {
                         <InputText label="Harga Produk" :required="true" :error="errors.price"
                             placeholder="Harga produk" type="number" v-model="price" />
 
-                        <div class="upload-field">
-                            <label class="upload-label">Upload Gambar Produk</label>
-
-                            <div v-if="!imagePreview" class="file-dropzone" :class="{ 'has-error': errors.images }">
-                                <input type="file" accept="image/png, image/jpeg, image/webp"
-                                    :disabled="isUploadingImage" @change="handleFileChange" />
-                                <span v-if="isUploadingImage"><i class="bi bi-arrow-repeat"></i> Mengunggah...</span>
-                                <span v-else><i class="bi bi-cloud-arrow-up"></i> Pilih Gambar (Max 2MB)</span>
-                            </div>
-
-                            <div v-else class="image-preview-box">
-                                <img :src="imagePreview" alt="Preview Gambar Produk" />
-                                <button type="button" class="btn-remove-image" @click="removeImage">
-                                    <i class="bi bi-trash"></i> Hapus
-                                </button>
-                            </div>
-
-                            <p v-if="errors.images" class="error-text">
-                                {{ Array.isArray(errors.images) ? errors.images[0] : errors.images }}
-                            </p>
-                        </div>
+                        <InputFile :modelValue="selectedFile" @update:modelValue="onFileChange"
+                            label="Upload Gambar Produk" inputId="images" :required="false" :disabled="isRemovingImage"
+                            :error="errors.images" @remove="handleRemoveImage" />
 
                         <InputText label="Catatan Produk" :required="false" :error="errors.notes"
                             placeholder="Catatan produk" type="textarea" v-model="notes" />
@@ -160,7 +129,9 @@ const submit = async () => {
                 </section>
                 <section class="form-footer">
                     <div class="btn-group">
-                        <Button type="submit" variant="primary-solid" :disabled="isUploadingImage">Simpan</Button>
+                        <Button type="submit" variant="primary-solid">
+                            Simpan
+                        </Button>
                         <Button type="button" variant="border-primary"
                             @click="router.push({ name: 'products-view' })">Batalkan</Button>
                     </div>
@@ -174,89 +145,11 @@ const submit = async () => {
 .form-body {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 15px;
+    gap: 20px;
 }
 
-.upload-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: 16px;
-}
-
-.upload-label {
-    font-size: 14px;
-    font-weight: 500;
-    color: #333;
-}
-
-.file-dropzone {
-    position: relative;
-    border: 1.5px dashed #ccc;
-    border-radius: 8px;
-    padding: 16px;
-    text-align: center;
-    font-size: 13px;
-    color: #666;
-    cursor: pointer;
-    background-color: #fafafa;
-    transition: border-color 0.2s;
-}
-
-.file-dropzone.has-error {
-    border-color: #dc2626;
-    background-color: #fef2f2;
-}
-
-.file-dropzone:hover {
-    border-color: var(--primary, #ff5700);
-}
-
-.file-dropzone input[type="file"] {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
-    width: 100%;
-    height: 100%;
-}
-
-.image-preview-box {
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    background: #f9f9f9;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-}
-
-.image-preview-box img {
-    max-width: 100%;
-    max-height: 150px;
-    object-fit: contain;
-    border-radius: 6px;
-}
-
-.btn-remove-image {
-    background: #fee2e2;
-    color: #dc2626;
-    border: none;
-    padding: 5px 12px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.error-text {
-    color: #dc2626;
-    font-size: 12px;
-    margin: 0;
+.col .field {
+    margin-bottom: 20px;
 }
 
 @media (max-width: 991.98px) {
