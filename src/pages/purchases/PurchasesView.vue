@@ -1,32 +1,63 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
+import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
-import { purchases } from '@/data/purchases';
+import { useToast } from '@/composables/useToast.js';
+
+const { addToast } = useToast();
 
 function formatRupiah(value) {
     return 'Rp' + new Intl.NumberFormat('id-ID').format(value ?? 0);
+}
+
+function resolveImageUrl(path) {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    const baseUrl = import.meta.env.VITE_APP_API_URL.replace(/\/api\/?$/, '');
+    return `${baseUrl}${path}`;
 }
 
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
 
-const purchasesData = ref(purchases);
+const purchasesData = ref([]);
 
-const totalItems = ref(purchasesData.value.length);
+const totalItems = ref(0);
 const totalPages = computed(() => Math.max(1, Math.ceil(totalItems.value / perPage.value)));
 
-function fetchData() {
-    //Mungkin bisa di ganti ke getdata di api nanti
-    totalItems.value = purchases.length;
+async function fetchData() {
+    const params = {
+        page: currentPage.value,
+        limit: perPage.value,
+    };
 
-    const start = (currentPage.value - 1) * perPage.value;
-    const end = start + perPage.value;
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
 
-    purchasesData.value = purchases.slice(start, end);
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases`, { params });
+        const result = response.data.data;
+
+        purchasesData.value = (result.items || []).map((item) => ({
+            id: item.id,
+            kode: item.code,
+            tanggal: item.date ? new Date(item.date).toLocaleDateString('id-ID') : '-',
+            nama: item.buyerName || '-',
+            catatan: item.notes || '-',
+            total: item.totalPayyed,
+            bukti: resolveImageUrl(item.paymentProof),
+            items: [],
+        }));
+        totalItems.value = result.meta?.total ?? 0;
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data pembelian', 'danger');
+        console.error('Gagal mengambil data pembelian:', error);
+    }
 }
 
 const proofUrl = ref(null);
@@ -39,7 +70,7 @@ function closeProof() {
     proofUrl.value = null;
 }
 
-watch([currentPage, perPage], fetchData, { immediate: true });
+watch([currentPage, perPage, searchQuery], fetchData, { immediate: true });
 </script>
 
 <template>
@@ -75,7 +106,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                         'AKSI',
                     ]"
                     :items="purchasesData"
-                    :hide="['items']"
+                    :hide="['id', 'items']"
                 >
                     <template #cell-total="{ row }">{{ formatRupiah(row.total) }}</template>
                     <template #cell-bukti="{ row }">
@@ -96,7 +127,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                         <div class="action-buttons">
                             <Link
                                 route-name="edit-purchases-view"
-                                :param="{ id: row.kode }"
+                                :param="{ id: row.id }"
                                 variant="primary-solid"
                                 class="edit-icon"
                                 aria-label="Edit pembelian"
@@ -105,7 +136,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                             </Link>
                             <Link
                                 route-name="detail-purchases-view"
-                                :param="{ id: row.kode }"
+                                :param="{ id: row.id }"
                                 variant="primary-solid"
                                 class="detail-icon"
                                 aria-label="Detail pembelian"

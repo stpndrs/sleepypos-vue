@@ -1,38 +1,59 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import axios from 'axios';
 import DateRangeInput from '@/components/DateRangeInput.vue';
 import SearchInput from '@/components/SearchInput.vue';
 import Button from '@/components/Button.vue';
 import BackLink from '@/components/BackLink.vue';
-import { purchases } from '@/data/purchases';
+import { useToast } from '@/composables/useToast.js';
+
+const { addToast } = useToast();
 
 // Filter states
 const startDate = ref('');
 const endDate = ref('');
 const searchQuery = ref('');
 
-const purchasesData = ref(purchases);
-
-const BULAN = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-];
+const purchasesData = ref([]);
 
 function formatDate(value) {
     if (!value) return '-';
-    const [d, m, y] = value.split('/');
-    const month = BULAN[Number(m) - 1];
-    return month ? `${d} ${month} ${y}` : value;
+    return new Date(value).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+}
+
+async function fetchData() {
+    const params = { limit: 100 };
+
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
+
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases`, { params });
+        const items = response.data.data.items || [];
+
+        // backend findAll belum menerima startDate/endDate, jadi filter di sini
+        purchasesData.value = items
+            .map((item) => ({
+                kode: item.code,
+                tanggal: item.date,
+                nama: item.buyerName || '-',
+                catatan: item.notes || '-',
+                total: item.totalPayyed,
+            }))
+            .filter((row) => {
+                if (startDate.value && new Date(row.tanggal) < new Date(startDate.value)) return false;
+                if (endDate.value && new Date(row.tanggal) > new Date(`${endDate.value}T23:59:59`)) return false;
+                return true;
+            });
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data pembelian', 'danger');
+        console.error('Gagal mengambil data pembelian:', error);
+    }
 }
 
 const selected = ref([]);
@@ -54,9 +75,42 @@ function toggle(kode) {
     }
 }
 
-function exportExcel() {}
+async function exportReport(format) {
+    const params = { format };
 
-function exportPdf() {}
+    if (searchQuery.value.trim() !== '') params.search = searchQuery.value.trim();
+    if (startDate.value) params.startDate = startDate.value;
+    if (endDate.value) params.endDate = endDate.value;
+
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases/export`, {
+            params,
+            responseType: 'blob',
+        });
+
+        const url = URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `laporan_pembelian_${new Date().toISOString().slice(0, 10)}.${format}`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+    } catch (error) {
+        addToast('Gagal mengekspor laporan pembelian', 'danger');
+        console.error('Gagal mengekspor laporan pembelian:', error);
+    }
+}
+
+function exportExcel() {
+    return exportReport('xlsx');
+}
+
+function exportPdf() {
+    return exportReport('pdf');
+}
+
+watch([startDate, endDate, searchQuery], fetchData, { immediate: true });
 </script>
 
 <template>
