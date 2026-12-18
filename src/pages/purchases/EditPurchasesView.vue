@@ -1,5 +1,6 @@
 <script setup>
-import { reactive, watch } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
+import axios from 'axios';
 import InputDate from '@/components/InputDate.vue';
 import InputFile from '@/components/InputFile.vue';
 import Button from '@/components/Button.vue';
@@ -7,45 +8,28 @@ import InputText from '@/components/InputText.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import router from '@/router';
 import { useRoute } from 'vue-router';
-import { purchases } from '@/data/purchases';
+import { useToast } from '@/composables/useToast.js';
 
 const route = useRoute();
-
-function getPurchase(id) {
-    //Mungkin bisa di ganti melakukan get ke api berdasarkan kode nya
-    return purchases.find((row) => row.kode === id) ?? null;
-}
-
-async function loadPurchase() {
-    const purchase = await getPurchase(route.params.id);
-    if (!purchase) {
-        alert('Data pembelian tidak ditemukan');
-        return;
-    }
-
-    form.buyerName = purchase.nama;
-    form.total = purchase.total;
-    form.date = purchase.tanggal.split('/').reverse().join('-');
-    form.note = purchase.catatan;
-    form.paymentProof = purchase.bukti;
-    form.items = purchase.items.map((item) => ({ ...item }));
-    nextItemId = Math.max(0, ...form.items.map((item) => item.id)) + 1;
-}
+const { addToast } = useToast();
 
 let nextItemId = 1;
 
 function createItem() {
     return {
         id: nextItemId++,
+        detailId: null,
         description: '',
         price: null,
         quantity: null,
         unit: '',
         image: null,
+        imagePath: null,
     };
 }
 
 const form = reactive({
+    code: '',
     buyerName: '',
     paymentProof: null,
     total: null,
@@ -54,7 +38,63 @@ const form = reactive({
     items: [createItem()],
 });
 
-const unitOptions = ['pcs', 'kg', 'gram', 'liter', 'pak', 'box'];
+const unitOptions = ['kg', 'pcs', 'mg', 'g', 'pack'];
+const isSubmitting = ref(false);
+const existingProofPath = ref(null);
+const uploadedProof = ref({ filename: null, path: null });
+let originalProofFile = null;
+const originalImageFiles = new Map();
+const uploadedFiles = [];
+
+function resolveImageUrl(path) {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    const baseUrl = import.meta.env.VITE_APP_API_URL.replace(/\/api\/?$/, '');
+    return `${baseUrl}${path}`;
+}
+
+async function loadPurchase() {
+    const id = route.params.id;
+    if (!id) return;
+
+    originalProofFile = null;
+    originalImageFiles.clear();
+    uploadedFiles.length = 0;
+
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases/${id}`);
+        const data = response.data.data.items || response.data.data;
+
+        form.code = data.code || '';
+        form.buyerName = data.buyerName || '';
+        form.total = data.totalPayyed;
+        form.date = data.date ? new Date(data.date).toISOString().slice(0, 10) : '';
+        form.note = data.notes || '';
+        existingProofPath.value = data.paymentProof || null;
+        originalProofFile = data.paymentProof?.split('/').pop() || null;
+        form.paymentProof = null;
+
+        form.items = (data.purchasingDetails || []).map((detail) => {
+            const filename = detail.productImage?.split('/').pop() || null;
+            if (detail.id && filename) originalImageFiles.set(detail.id, filename);
+            return {
+                id: nextItemId++,
+                detailId: detail.id,
+                description: '-',
+                price: detail.price,
+                quantity: detail.quantity,
+                unit: detail.units,
+                image: null,
+                imagePath: detail.productImage || null,
+            };
+        });
+
+        if (form.items.length === 0) form.items = [createItem()];
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil detail pembelian', 'danger');
+        console.error('Gagal mengambil detail pembelian:', error);
+    }
+}
 
 function addItem() {
     form.items.push(createItem());
@@ -69,37 +109,113 @@ function getSubtotal(item) {
     return (item.price || 0) * (item.quantity || 0);
 }
 
-function onPaymentProofChange(event) {
-    form.paymentProof = event.target.files[0] ?? null;
+async function uploadProof() {
+    if (uploadedProof.value.path) return uploadedProof.value.path;
+    if (!form.paymentProof) return existingProofPath.value;
+
+    const formData = new FormData();
+    formData.append('paymentProof', form.paymentProof);
+    const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/purchases/upload-proof`, formData);
+    uploadedFiles.push({ endpoint: 'remove-proof', filename: res.data.data.filename });
+    uploadedProof.value = { filename: res.data.data.filename, path: res.data.data.path };
+    return uploadedProof.value.path;
 }
 
-function onItemImageChange(item, event) {
-    item.image = event.target.files[0] ?? null;
+function handleRemoveProof() {
+    existingProofPath.value = null;
+    form.paymentProof = null;
+    uploadedProof.value = { filename: null, path: null };
 }
 
-function submitForm() {
-    if (!form.date || !form.paymentProof || form.items.some((item) => !item.unit || !item.image)) {
-        alert('Tanggal pembelian, bukti pembayaran, satuan, dan gambar produk wajib diisi');
+async function uploadItemImage(item) {
+    if (item.image) {
+        const formData = new FormData();
+        formData.append('productImage', item.image);
+        const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/purchases/upload-product-image`, formData);
+        uploadedFiles.push({ endpoint: 'remove-product-image', filename: res.data.data.filename });
+        item.imagePath = res.data.data.path;
+        return item.imagePath;
+    }
+    return item.imagePath || null;
+}
+
+function handleRemoveItemImage(item) {
+    item.image = null;
+    item.imagePath = null;
+}
+
+async function deleteFiles(files) {
+    for (const { endpoint, filename } of files) {
+        try {
+            await axios.delete(`${import.meta.env.VITE_APP_API_URL}/purchases/${endpoint}`, {
+                params: { filename },
+            });
+        } catch (error) {
+            console.error(`Gagal menghapus file ${filename}:`, error);
+        }
+    }
+}
+
+function staleFiles(paymentProof, purchasingDetails) {
+    const stale = [];
+    if (originalProofFile && paymentProof?.split('/').pop() !== originalProofFile) {
+        stale.push({ endpoint: 'remove-proof', filename: originalProofFile });
+    }
+    for (const [detailId, filename] of originalImageFiles) {
+        const detail = purchasingDetails.find((row) => row.id === detailId);
+        if (detail?.productImage?.split('/').pop() !== filename) {
+            stale.push({ endpoint: 'remove-product-image', filename });
+        }
+    }
+    return stale;
+}
+
+async function submitForm() {
+    if (!form.code || !form.date || form.items.some((item) => !item.unit || !item.quantity)) {
+        alert('Kode, tanggal pembelian, satuan, dan jumlah wajib diisi');
         return;
     }
 
-    const formData = new FormData();
-    formData.append('buyer_name', form.buyerName);
-    formData.append('total', form.total ?? '');
-    formData.append('date', form.date);
-    formData.append('note', form.note);
-    if (form.paymentProof) formData.append('payment_proof', form.paymentProof);
+    isSubmitting.value = true;
+    uploadedFiles.length = 0;
+    try {
+        const paymentProof = await uploadProof();
 
-    form.items.forEach((item, index) => {
-        formData.append(`items[${index}][description]`, item.description);
-        formData.append(`items[${index}][price]`, item.price ?? '');
-        formData.append(`items[${index}][quantity]`, item.quantity ?? '');
-        formData.append(`items[${index}][unit]`, item.unit);
-        formData.append(`items[${index}][subtotal]`, getSubtotal(item));
-        if (item.image) formData.append(`items[${index}][image]`, item.image);
-    });
+        const purchasingDetails = [];
+        for (const item of form.items) {
+            const productImage = await uploadItemImage(item);
+            purchasingDetails.push({
+                ...(item.detailId ? { id: item.detailId } : {}),
+                price: Number(item.price) || 0,
+                quantity: Number(item.quantity) || 0,
+                units: item.unit,
+                subtotal: getSubtotal(item),
+                productImage,
+            });
+        }
 
-    console.log(`PUT /purchases/${route.params.id}`, [...formData.entries()]);
+        const payload = {
+            code: form.code,
+            buyerName: form.buyerName || undefined,
+            totalPayyed: Number(form.total) || 0,
+            paymentProof: paymentProof || undefined,
+            date: form.date ? new Date(form.date).toISOString() : undefined,
+            notes: form.note || undefined,
+            purchasingDetails,
+        };
+
+        const res = await axios.put(`${import.meta.env.VITE_APP_API_URL}/purchases/${route.params.id}`, payload);
+        await deleteFiles(staleFiles(paymentProof, purchasingDetails));
+        addToast(res.data.message || 'Pembelian berhasil diperbarui', 'success');
+        router.push({ name: 'purchases-view' });
+    } catch (error) {
+        await deleteFiles(uploadedFiles);
+        uploadedProof.value = { filename: null, path: null };
+        addToast(error.response?.data?.message || 'Gagal memperbarui pembelian', 'danger');
+        console.error('Gagal memperbarui pembelian:', error.response || error);
+    } finally {
+        isSubmitting.value = false;
+    }
 }
 
 function cancel() {
@@ -121,6 +237,14 @@ watch(() => route.params.id, loadPurchase, { immediate: true });
             <form class="form" @submit.prevent="submitForm">
                 <div class="form-top">
                     <div class="column-left">
+                        <InputText
+                            v-model="form.code"
+                            label="Kode Transaksi"
+                            placeholder="Kode transaksi"
+                            :disabled="true"
+                            required
+                        />
+
                         <InputText
                             v-model="form.buyerName"
                             label="Nama Pembeli"
@@ -147,10 +271,11 @@ watch(() => route.params.id, loadPurchase, { immediate: true });
                         <div class="field">
                             <label> Bukti Pembayaran <span class="required">*</span> </label>
                             <InputFile
+                                v-model="form.paymentProof"
+                                :initial-preview="resolveImageUrl(existingProofPath)"
                                 placeholder="Upload bukti pembayaran"
-                                accept="image/*,.pdf"
-                                required
-                                @change="onPaymentProofChange"
+                                accept="image/png, image/jpeg, image/webp"
+                                @remove="handleRemoveProof"
                             />
                         </div>
 
@@ -219,12 +344,13 @@ watch(() => route.params.id, loadPurchase, { immediate: true });
                         </div>
 
                         <div class="field">
-                            <label> Gambar Produk <span class="required">*</span> </label>
+                            <label> Gambar Produk </label>
                             <InputFile
+                                v-model="item.image"
+                                :initial-preview="resolveImageUrl(item.imagePath)"
                                 placeholder="Upload gambar produk"
-                                accept="image/*"
-                                required
-                                @change="onItemImageChange(item, $event)"
+                                accept="image/png, image/jpeg, image/webp"
+                                @remove="handleRemoveItemImage(item)"
                             />
                         </div>
 
@@ -241,7 +367,9 @@ watch(() => route.params.id, loadPurchase, { immediate: true });
                 </div>
 
                 <div class="form-actions">
-                    <Button variant="primary-solid" type="submit">Simpan</Button>
+                    <Button variant="primary-solid" type="submit" :disabled="isSubmitting">
+                        {{ isSubmitting ? 'Menyimpan...' : 'Simpan' }}
+                    </Button>
                     <Button variant="border-primary" @click="cancel">Batalkan</Button>
                 </div>
             </form>

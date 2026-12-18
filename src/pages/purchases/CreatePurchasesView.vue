@@ -1,11 +1,15 @@
 <script setup>
-import { reactive } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
+import axios from 'axios';
 import InputDate from '@/components/InputDate.vue';
 import InputFile from '@/components/InputFile.vue';
 import Button from '@/components/Button.vue';
 import InputText from '@/components/InputText.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import router from '@/router';
+import { useToast } from '@/composables/useToast.js';
+
+const { addToast } = useToast();
 
 let nextItemId = 1;
 
@@ -17,19 +21,23 @@ function createItem() {
         quantity: null,
         unit: '',
         image: null,
+        imagePath: null,
     };
 }
 
 const form = reactive({
+    code: '',
     buyerName: '',
     paymentProof: null,
+    paymentProofPath: null,
     total: null,
     date: '',
     note: '',
     items: [createItem()],
 });
 
-const unitOptions = ['pcs', 'kg', 'gram', 'liter', 'pak', 'box'];
+const unitOptions = ['kg', 'pcs', 'mg', 'g', 'pack'];
+const isSubmitting = ref(false);
 
 function addItem() {
     form.items.push(createItem());
@@ -44,42 +52,94 @@ function getSubtotal(item) {
     return (item.price || 0) * (item.quantity || 0);
 }
 
-function onPaymentProofChange(event) {
-    form.paymentProof = event.target.files[0] ?? null;
+async function fetchTransactionCode() {
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases/transaction-code`);
+        const result = response.data.data?.items || response.data.data;
+        form.code = result?.nextCode || 'PR-001';
+    } catch (error) {
+        form.code = 'PR-001';
+        console.error('Gagal mengambil kode transaksi pembelian:', error);
+    }
 }
 
-function onItemImageChange(item, event) {
-    item.image = event.target.files[0] ?? null;
+async function uploadProof() {
+    if (form.paymentProofPath) return form.paymentProofPath;
+    if (!form.paymentProof) return null;
+
+    const formData = new FormData();
+    formData.append('paymentProof', form.paymentProof);
+    const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/purchases/upload-proof`, formData);
+    form.paymentProofPath = res.data.data.path;
+    return form.paymentProofPath;
 }
 
-function submitForm() {
-    if (!form.date || !form.paymentProof || form.items.some((item) => !item.unit || !item.image)) {
-        alert('Tanggal pembelian, bukti pembayaran, satuan, dan gambar produk wajib diisi');
+async function handleRemoveProof() {
+    form.paymentProof = null;
+    form.paymentProofPath = null;
+}
+
+async function uploadItemImage(item) {
+    if (item.imagePath) return item.imagePath;
+    if (!item.image) return null;
+
+    const formData = new FormData();
+    formData.append('productImage', item.image);
+    const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/purchases/upload-product-image`, formData);
+    item.imagePath = res.data.data.path;
+    return item.imagePath;
+}
+
+async function submitForm() {
+    if (!form.code || !form.date || !form.paymentProof || form.items.some((item) => !item.unit || !item.quantity)) {
+        alert('Kode, tanggal pembelian, bukti pembayaran, satuan, dan jumlah wajib diisi');
         return;
     }
 
-    const formData = new FormData();
-    formData.append('buyer_name', form.buyerName);
-    formData.append('total', form.total ?? '');
-    formData.append('date', form.date);
-    formData.append('note', form.note);
-    if (form.paymentProof) formData.append('payment_proof', form.paymentProof);
+    isSubmitting.value = true;
+    try {
+        const paymentProof = await uploadProof();
 
-    form.items.forEach((item, index) => {
-        formData.append(`items[${index}][description]`, item.description);
-        formData.append(`items[${index}][price]`, item.price ?? '');
-        formData.append(`items[${index}][quantity]`, item.quantity ?? '');
-        formData.append(`items[${index}][unit]`, item.unit);
-        formData.append(`items[${index}][subtotal]`, getSubtotal(item));
-        if (item.image) formData.append(`items[${index}][image]`, item.image);
-    });
+        const purchasingDetails = [];
+        for (const item of form.items) {
+            const productImage = await uploadItemImage(item);
+            purchasingDetails.push({
+                price: Number(item.price) || 0,
+                quantity: Number(item.quantity) || 0,
+                units: item.unit,
+                subtotal: getSubtotal(item),
+                productImage,
+            });
+        }
 
-    console.log('POST /purchases', [...formData.entries()]);
+        const payload = {
+            code: form.code,
+            buyerName: form.buyerName || undefined,
+            totalPayyed: Number(form.total) || 0,
+            paymentProof,
+            date: form.date ? new Date(form.date).toISOString() : undefined,
+            notes: form.note || undefined,
+            purchasingDetails,
+        };
+
+        const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/purchases`, payload);
+        addToast(res.data.message || 'Pembelian berhasil disimpan', 'success');
+        router.push({ name: 'purchases-view' });
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal menyimpan pembelian', 'danger');
+        console.error('Gagal menyimpan pembelian:', error.response || error);
+    } finally {
+        isSubmitting.value = false;
+    }
 }
 
 function cancel() {
     router.push({ name: 'purchases-view' });
 }
+
+onMounted(() => {
+    fetchTransactionCode();
+});
 </script>
 
 <template>
@@ -94,6 +154,14 @@ function cancel() {
             <form class="form" @submit.prevent="submitForm">
                 <div class="form-top">
                     <div class="column-left">
+                        <InputText
+                            v-model="form.code"
+                            label="Kode Transaksi"
+                            placeholder="Kode transaksi"
+                            :disabled="true"
+                            required
+                        />
+
                         <InputText
                             v-model="form.buyerName"
                             label="Nama Pembeli"
@@ -120,10 +188,11 @@ function cancel() {
                         <div class="field">
                             <label> Bukti Pembayaran <span class="required">*</span> </label>
                             <InputFile
+                                v-model="form.paymentProof"
                                 placeholder="Upload bukti pembayaran"
-                                accept="image/*,.pdf"
-                                required
-                                @change="onPaymentProofChange"
+                                accept="image/png, image/jpeg, image/webp"
+                                :required="true"
+                                @remove="handleRemoveProof"
                             />
                         </div>
 
@@ -192,12 +261,12 @@ function cancel() {
                         </div>
 
                         <div class="field">
-                            <label> Gambar Produk <span class="required">*</span> </label>
+                            <label> Gambar Produk </label>
                             <InputFile
+                                v-model="item.image"
                                 placeholder="Upload gambar produk"
-                                accept="image/*"
-                                required
-                                @change="onItemImageChange(item, $event)"
+                                accept="image/png, image/jpeg, image/webp"
+                                @remove="() => { item.image = null; item.imagePath = null; }"
                             />
                         </div>
 
@@ -214,7 +283,9 @@ function cancel() {
                 </div>
 
                 <div class="form-actions">
-                    <Button variant="primary-solid" type="submit">Simpan</Button>
+                    <Button variant="primary-solid" type="submit" :disabled="isSubmitting">
+                        {{ isSubmitting ? 'Menyimpan...' : 'Simpan' }}
+                    </Button>
                     <Button variant="border-primary" @click="cancel">Batalkan</Button>
                 </div>
             </form>

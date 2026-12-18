@@ -3,39 +3,35 @@ import BackLink from '@/components/BackLink.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ObjectTable from '@/components/Table.vue';
 import { useRoute } from 'vue-router';
-import { purchases } from '@/data/purchases';
+import axios from 'axios';
+import { useToast } from '@/composables/useToast.js';
 
 const route = useRoute();
+const { addToast } = useToast();
 
 const current = ref(null);
 const proofUrl = ref(null);
 
 const head = ['Keterangan', 'Qty', 'Satuan', 'Harga Satuan', 'Sub Total', 'Gambar Produk'];
 
-const BULAN = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-];
-
 function formatDate(value) {
     if (!value) return '-';
-    const [d, m, y] = value.split('/');
-    const month = BULAN[Number(m) - 1];
-    return month ? `${d} ${month} ${y}` : value;
+    return new Date(value).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
 }
 
 function formatRupiah(value) {
     return 'Rp' + new Intl.NumberFormat('id-ID').format(value ?? 0);
+}
+
+function resolveImageUrl(path) {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    const baseUrl = import.meta.env.VITE_APP_API_URL.replace(/\/api\/?$/, '');
+    return `${baseUrl}${path}`;
 }
 
 const totalQty = computed(() =>
@@ -53,9 +49,35 @@ const rows = computed(() =>
     })),
 );
 
-function loadPurchase(id) {
-    current.value = purchases.find((row) => row.kode === id) ?? null;
+async function loadPurchase(id) {
+    if (!id) return;
     proofUrl.value = null;
+    current.value = null;
+
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases/${id}`);
+        const data = response.data.data.items || response.data.data;
+
+        current.value = {
+            kode: data.code,
+            tanggal: data.date,
+            nama: data.buyerName || '-',
+            total: data.totalPayyed,
+            catatan: data.notes || '-',
+            bukti: resolveImageUrl(data.paymentProof),
+            items: (data.purchasingDetails || []).map((detail) => ({
+                description: '-',
+                quantity: detail.quantity,
+                unit: detail.units,
+                price: detail.price,
+                subtotal: detail.subtotal,
+                image: resolveImageUrl(detail.productImage),
+            })),
+        };
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil detail pembelian', 'danger');
+        console.error('Gagal mengambil detail pembelian:', error);
+    }
 }
 
 function openProof(url) {
