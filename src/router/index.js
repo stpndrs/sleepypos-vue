@@ -35,11 +35,13 @@ const router = createRouter({
             path: '',
             component: LandingPageView,
             name: 'landing-page',
+            meta: { public: true },
         },
         {
             path: '/login',
             component: LoginView,
             name: 'login',
+            meta: { public: true },
         },
         {
             component: Main,
@@ -263,6 +265,12 @@ const router = createRouter({
             ],
         },
     ],
+});
+
+router.beforeEach((to) => {
+    const token = localStorage.getItem('token');
+    if (!to.meta.public && !token) return { name: 'login' };
+    if (to.name === 'login' && token) return { name: 'dashboard' };
 });
 
 export default router;
