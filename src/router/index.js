@@ -241,6 +241,7 @@ const router = createRouter({
                 {
                     path: '/users',
                     name: 'users',
+                    meta: { roles: ['owner'] },
                     children: [
                         {
                             path: '/users',
@@ -269,8 +270,10 @@ const router = createRouter({
 
 router.beforeEach((to) => {
     const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
     if (!to.meta.public && !token) return { name: 'login' };
     if (to.name === 'login' && token) return { name: 'dashboard' };
+    if (to.meta.roles && !to.meta.roles.includes(user?.role)) return { name: 'dashboard' };
 });
 
 export default router;

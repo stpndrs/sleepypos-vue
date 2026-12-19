@@ -3,7 +3,7 @@ import axios from 'axios'
 import App from './App.vue'
 import router from './router'
 import './style.css'
-import { clearToken, getToken } from './lib/auth'
+import { clearAuth, getToken } from './lib/auth'
 
 axios.interceptors.request.use((config) => {
     const token = getToken();
@@ -15,7 +15,7 @@ axios.interceptors.response.use(
     (res) => res,
     (err) => {
         if (err.response?.status === 401) {
-            clearToken();
+            clearAuth();
             if (router.currentRoute.value.name !== 'login') {
                 router.push({ name: 'login' });
             }

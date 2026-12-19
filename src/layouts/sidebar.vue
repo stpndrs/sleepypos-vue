@@ -1,6 +1,6 @@
 <script setup>
 import { useRoute, useRouter } from 'vue-router';
-import { clearToken } from '@/lib/auth';
+import { clearAuth, getRole } from '@/lib/auth';
 
 defineProps({
     hide: {
@@ -12,9 +12,10 @@ defineProps({
 defineEmits(['toggle']);
 const route = useRoute();
 const router = useRouter();
+const role = getRole();
 
 function logout() {
-    clearToken();
+    clearAuth();
     router.push({ name: 'login' });
 }
 
@@ -29,6 +30,7 @@ const menus = [
         title: 'Pengguna', 
         icon: 'bi-person', 
         link: '/users', 
+        roles: ['owner'],
         active: route.name.includes('users-view', 'create-users-view', 'edit-users-view') ,
     },
     {
@@ -73,7 +75,7 @@ const menus = [
         link: '/inventories',
         active: route.name.includes('inventories-view', 'detail-inventories-view'),
     },
-];
+].filter((menu) => !menu.roles || menu.roles.includes(role));
 </script>
 
 <template>

@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
-import { setToken } from '@/lib/auth';
+import { setToken, setUser } from '@/lib/auth';
 
 const router = useRouter();
 
@@ -19,9 +19,11 @@ async function handleLogin() {
     loading.value = true;
     try {
         const res = await axios.post(`${import.meta.env.VITE_APP_API_URL}/auth/login`, form.value);
-        const token = res.data.data?.items?.accessToken;
+        const data = res.data.data?.items;
+        const token = data?.accessToken;
         if (!token) throw new Error('Token tidak ditemukan pada respons login.');
         setToken(token);
+        if (data?.user) setUser(data.user);
         router.push('/dashboard');
     } catch (e) {
         error.value = e.response?.data?.message || e.message || 'Login gagal.';
