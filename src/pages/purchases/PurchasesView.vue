@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue';
 import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
@@ -74,6 +74,10 @@ function closeProof() {
     proofUrl.value = null;
 }
 
+function onKeydown(event) {
+    if (event.key === 'Escape') closeProof();
+}
+
 let searchTimer;
 watch(searchQuery, () => {
     clearTimeout(searchTimer);
@@ -83,7 +87,11 @@ watch(searchQuery, () => {
     }, 1000);
 });
 watch([currentPage, perPage], fetchData, { immediate: true });
-onBeforeUnmount(() => clearTimeout(searchTimer));
+onMounted(() => document.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => {
+    clearTimeout(searchTimer);
+    document.removeEventListener('keydown', onKeydown);
+});
 </script>
 
 <template>
