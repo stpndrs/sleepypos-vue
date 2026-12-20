@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
@@ -23,6 +23,7 @@ function resolveImageUrl(path) {
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
+const loading = ref(false);
 
 const purchasesData = ref([]);
 
@@ -39,6 +40,7 @@ async function fetchData() {
         params.search = searchQuery.value.trim();
     }
 
+    loading.value = true;
     try {
         const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases`, { params });
         const result = response.data.data;
@@ -57,6 +59,8 @@ async function fetchData() {
     } catch (error) {
         addToast(error.response?.data?.message || 'Gagal mengambil data pembelian', 'danger');
         console.error('Gagal mengambil data pembelian:', error);
+    } finally {
+        loading.value = false;
     }
 }
 
@@ -70,7 +74,16 @@ function closeProof() {
     proofUrl.value = null;
 }
 
-watch([currentPage, perPage, searchQuery], fetchData, { immediate: true });
+let searchTimer;
+watch(searchQuery, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        if (currentPage.value !== 1) currentPage.value = 1;
+        else fetchData();
+    }, 1000);
+});
+watch([currentPage, perPage], fetchData, { immediate: true });
+onBeforeUnmount(() => clearTimeout(searchTimer));
 </script>
 
 <template>
@@ -107,6 +120,7 @@ watch([currentPage, perPage, searchQuery], fetchData, { immediate: true });
                     ]"
                     :items="purchasesData"
                     :hide="['id', 'items']"
+                    :loading="loading"
                 >
                     <template #cell-total="{ row }">{{ formatRupiah(row.total) }}</template>
                     <template #cell-bukti="{ row }">

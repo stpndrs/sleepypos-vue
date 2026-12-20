@@ -1,31 +1,65 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
-import { inventories } from '@/data/inventories';
 import Link from '@/components/Link.vue';
+import { useToast } from '@/composables/useToast.js';
+
+const { addToast } = useToast();
 
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
+const loading = ref(false);
 
-const inventoriesData = ref(inventories);
+const inventoriesData = ref([]);
 
-const totalItems = ref(inventoriesData.value.length);
+const totalItems = ref(0);
 const totalPages = computed(() => Math.max(1, Math.ceil(totalItems.value / perPage.value)));
 
-function fetchData() {
-    //Mungkin bisa di ganti ke getdata di api nanti
-    totalItems.value = inventories.length;
+async function fetchData() {
+    const params = {
+        page: currentPage.value,
+        limit: perPage.value,
+    };
 
-    const start = (currentPage.value - 1) * perPage.value;
-    const end = start + perPage.value;
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
 
-    inventoriesData.value = inventories.slice(start, end);
+    loading.value = true;
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/inventories`, { params });
+        const result = response.data.data;
+        inventoriesData.value = (result.items || []).map((item) => ({
+            id: item.id,
+            kode: item.product?.code || '-',
+            nama: item.product?.name || '-',
+            qty: item.currentStock ?? 0,
+            satuan: item.product?.unit || '-',
+            catatan: '-',
+        }));
+        totalItems.value = result.meta?.total ?? 0;
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data penyimpanan', 'danger');
+        console.error('Gagal mengambil data penyimpanan:', error);
+    } finally {
+        loading.value = false;
+    }
 }
 
+let searchTimer;
+watch(searchQuery, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        if (currentPage.value !== 1) currentPage.value = 1;
+        else fetchData();
+    }, 1000);
+});
 watch([currentPage, perPage], fetchData, { immediate: true });
+onBeforeUnmount(() => clearTimeout(searchTimer));
 </script>
 
 <template>
@@ -47,13 +81,14 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                 <ObjectTable
                     :head="['KODE BARANG', 'NAMA', 'QTY', 'SATUAN', 'CATATAN', 'AKSI']"
                     :items="inventoriesData"
-                    :hide="['history']"
+                    :hide="['id', 'history']"
+                    :loading="loading"
                 >
                     <template #aksi="{ row }">
                         <div class="action-buttons">
                             <Link
                                 route-name="detail-inventories-view"
-                                :param="{ id: row.kode }"
+                                :param="{ id: row.id }"
                                 variant="primary-solid"
                                 class="detail-icon"
                                 aria-label="Detail Barang"
