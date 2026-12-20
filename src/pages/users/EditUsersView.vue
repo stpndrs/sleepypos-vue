@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import BackLink from '@/components/BackLink.vue';
 import Button from '@/components/Button.vue';
 import InputText from '@/components/InputText.vue';
 import SelectInput from '@/components/SelectInput.vue';
@@ -17,8 +18,9 @@ function getUser(id) {
 const form = reactive({
     name: '',
     username: '',
-    email: '',
-    phone: '',
+    email: null,
+    phone: null,
+    password: null,
     role: '',
 });
 
@@ -35,6 +37,7 @@ function loadUser() {
     form.username = user.username;
     form.email = user.email;
     form.phone = user.phone;
+    form.password = null;
     form.role = user.role;
 }
 
@@ -52,6 +55,10 @@ watch(() => route.params.id, loadUser, { immediate: true });
 
 <template>
     <div class="page">
+        <section class="button-back">
+            <BackLink label="Lihat semua pengguna" routeName="users-view" variant="primary" />
+        </section>
+
         <section class="page-header">
             <div class="page-identity">
                 <h1 class="page-title">Edit Pengguna</h1>
@@ -71,6 +78,23 @@ watch(() => route.params.id, loadUser, { immediate: true });
                         />
 
                         <InputText
+                            v-model="form.email"
+                            label="Email"
+                            type="email"
+                            placeholder="Email pengguna"
+                            required
+                        />
+                        <InputText
+                            v-model="form.phone"
+                            label="Nomor Telepon"
+                            type="tel"
+                            placeholder="Nomor telepon pengguna"
+                            required
+                        />
+                    </div>
+
+                    <div class="column-right">
+                        <InputText
                             v-model="form.username"
                             label="Username"
                             placeholder="Username pengguna"
@@ -78,21 +102,9 @@ watch(() => route.params.id, loadUser, { immediate: true });
                         />
 
                         <InputText
-                            v-model="form.email"
-                            label="Email"
-                            type="email"
-                            placeholder="Email pengguna"
-                            required
-                        />
-                    </div>
-
-                    <div class="column-right">
-                        <InputText
-                            v-model="form.phone"
-                            label="Nomor Telepon"
-                            type="tel"
-                            placeholder="Nomor telepon pengguna"
-                            required
+                            v-model="form.password"
+                            label="Password"
+                            placeholder="Kosongkan jika tidak diubah"
                         />
 
                         <SelectInput
@@ -114,6 +126,11 @@ watch(() => route.params.id, loadUser, { immediate: true });
 </template>
 
 <style scoped>
+.button-back {
+    height: 35px;
+    align-content: center;
+}
+
 .form {
     display: flex;
     flex-direction: column;

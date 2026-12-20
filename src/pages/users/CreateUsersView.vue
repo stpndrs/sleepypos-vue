@@ -1,27 +1,24 @@
 <script setup>
-import { ref } from 'vue';
+import { reactive } from 'vue';
 import BackLink from '@/components/BackLink.vue';
 import Button from '@/components/Button.vue';
 import InputText from '@/components/InputText.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import router from '@/router';
 
-const name = ref('');
-const username = ref('');
-const email = ref('');
-const phone = ref('');
-const role = ref('');
+const form = reactive({
+    name: '',
+    username: '',
+    email: null,
+    phone: null,
+    password: null,
+    role: '',
+});
 
 const roleOptions = ['Admin', 'Kasir'];
 
 function Submit() {
-    console.log('POST /users', {
-        name: name.value,
-        username: username.value,
-        email: email.value,
-        phone: phone.value,
-        role: role.value,
-    });
+    console.log('POST /users', form);
     router.push({ name: 'users-view' });
 }
 
@@ -48,39 +45,45 @@ function Cancel() {
                 <div class="form-top">
                     <div class="column-left">
                         <InputText
-                            v-model="name"
+                            v-model="form.name"
                             label="Nama Pengguna"
                             placeholder="Nama pengguna"
                             required
                         />
 
                         <InputText
-                            v-model="username"
-                            label="Username"
-                            placeholder="Username pengguna"
-                            required
-                        />
-
-                        <InputText
-                            v-model="email"
+                            v-model="form.email"
                             label="Email"
                             type="email"
                             placeholder="Email pengguna"
+                            required
+                        />
+                        <InputText
+                            v-model="form.phone"
+                            label="Nomor Telepon"
+                            type="tel"
+                            placeholder="Nomor telepon pengguna"
                             required
                         />
                     </div>
 
                     <div class="column-right">
                         <InputText
-                            v-model="phone"
-                            label="Nomor Telepon"
-                            type="tel"
-                            placeholder="Nomor telepon pengguna"
+                            v-model="form.username"
+                            label="Username"
+                            placeholder="Username pengguna"
+                            required
+                        />
+
+                        <InputText
+                            v-model="form.password"
+                            label="Password"
+                            placeholder="Password pengguna"
                             required
                         />
 
                         <SelectInput
-                            v-model="role"
+                            v-model="form.role"
                             label="Peran Pengguna"
                             placeholder="Pilih peran pengguna"
                             :options="roleOptions"
