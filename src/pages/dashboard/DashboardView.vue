@@ -1,12 +1,77 @@
 <script setup>
-import { ref } from 'vue';
+import { ref,computed } from 'vue';
 import InputDate from '@/components/InputDate.vue';
 import Chart from '@/components/Chart.vue';
 import TableComponent from '@/components/TableComponent.vue';
 import SearchInput  from '@/components/SearchInput.vue';
 import DateRangeInput from '@/components/DateRangeInput.vue';
-import Table from '@/components/Table.vue';
+import ObjectTable from '@/components/Table.vue';
+import { Filler } from 'chart.js';
 
+
+
+const searchQuery = ref('');
+
+const transactions = ref([
+  { id: 1,
+    code: 'P0013',
+    customerName: 'Nikki', 
+    status: 'Paid', 
+    total: 18000 
+  },
+  { id: 2,
+    code: 'P0012',
+    customerName: 'Zoe',
+    status: 'Paid',
+    total: 18000 
+  },
+  { id: 3,
+    code: 'P0013',
+    customerName: 'Nikki', 
+    status: 'Paid', 
+    total: 18000 
+  },
+  { id: 4,
+    code: 'P0012',
+    customerName: 'Zoe',
+    status: 'Paid',
+    total: 18000 
+  },
+  { id: 5,
+    code: 'P0013',
+    customerName: 'Nikki', 
+    status: 'pending', 
+    total: 18000 
+  },
+  { id: 6,
+    code: 'P0012',
+    customerName: 'Zoe',
+    status: 'pending',
+    total: 18000 
+  },
+  
+]);
+
+const formatRupiah = (value) => `Rp${value.toLocaleString('id-ID')}`;
+
+const filteredTransactions = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase();
+  const data = q
+    ? transactions.value.filter(
+        (item) =>
+          item.code.toLowerCase().includes(q) ||
+          item.customerName.toLowerCase().includes(q)
+      )
+    : transactions.value;
+
+  return data.map((item) => ({
+    id: item.id,
+    code: item.code,
+    customerName: item.customerName,
+    status: item.status,
+    total: formatRupiah(item.total),
+  }));
+});
 </script>
 
 <template>
@@ -42,17 +107,41 @@ import Table from '@/components/Table.vue';
     </section>
 
     <section class="table-grid">
-      <div class="header-table">
+  <div class="header-table">
+    <h2 class="table-title">Transaksi Terbaru</h2>
+    <div class="filters">
+      <SearchInput
+        v-model="searchQuery"
+        placeholder="Cari berdasarkan kode transaksi atau nama pelanggan"
+      />
+    </div>
+  </div>
 
-        <h2 class="table-title">transaksi terbaru</h2>
-        <SearchInput></SearchInput>
-      </div>
+  <div class="table-section">
+    <ObjectTable
+      :head="['#', 'KODE TRANSAKSI', 'NAMA CUSTOMER', 'STATUS', 'TOTAL HARGA']"
+      :items="filteredTransactions"
+      :hide="['id']"
+    >
+      <template #aksi="{ row }">
+  <button
+    type="button"
+    class="btn-arrow"
+    :data-status="row.status?.toLowerCase()"
+    aria-label="Lihat detail transaksi"
+  >
+    <i class="bi bi-arrow-up-right"></i>
+  </button>
+</template>
 
-      <div class="table-section">
-        <Table />
-      </div>
-
-    </section>
+      <template #status="{ row }">
+        <span class="status-badge" :class="row.status.toLowerCase()">
+          {{ row.status }}
+        </span>
+      </template>
+    </ObjectTable>
+  </div>
+</section>
   </section>
 </div>
 
@@ -74,18 +163,100 @@ import Table from '@/components/Table.vue';
 }
 
 .header-table {
-
   font-family: 'poppins', sans-serif;
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px; 
+
 }
 
 .table-grid {
   border: 1px solid #e5e7eb;
   border-radius: 12px;
   padding: 20px;
+}
+.table-section {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table-section :deep(tbody td:nth-child(3)) {
+  justify-self: center;
+  width: fit-content;
+  padding: 5px 18px;
+  border-radius: 999px;
+  background-color: #6b7280;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.table-section :deep(tbody tr:has([data-status="paid"]) td:nth-child(3)) {
+  background-color: #24682b;
+}
+
+.table-section :deep(tbody tr:has([data-status="pending"]) td:nth-child(3)) {
+  background-color: #dc2626;
+}
+
+.table-section :deep(thead tr),
+.table-section :deep(tbody tr) {
+  display: grid;
+  grid-template-columns: 56px 1fr 1fr 1fr 1fr;
+  align-items: center;
+}
+
+.table-section :deep(thead tr) {
+  border-bottom: 1px solid #c9c9c9;
+}
+
+.table-section :deep(tbody tr) {
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.table-section :deep(tbody tr:last-child) {
+  border-bottom: none;
+}
+
+.table-section :deep(thead th) {
+  font-size: 12px;
+  font-weight: 500;
+  color: #111827;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 12px 10px;
+  border-bottom: none;
+  white-space: nowrap;
+}
+
+.table-section :deep(tbody td) {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #111827;
+  text-align: center;
+  padding: 12px 10px;
+  border-bottom: none;
+}
+
+.table-section :deep(th:first-child) {
+  text-align: left;
+}
+
+.table-section :deep(tbody td:last-child) {
+  order: -1;
+  text-align: left;
+}
+
+.table-section :deep(tbody td:nth-child(3)) {
+  justify-self: center;
+  width: fit-content;
+  padding: 5px 18px;
+  border-radius: 999px;
+  background-color: #24682b;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .header-body {
