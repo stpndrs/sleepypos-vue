@@ -1,19 +1,16 @@
 <script setup>
 import { reactive, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import axios from 'axios';
 import BackLink from '@/components/BackLink.vue';
 import Button from '@/components/Button.vue';
 import InputText from '@/components/InputText.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import router from '@/router';
-import { users } from '@/data/users';
+import { useToast } from '@/composables/useToast.js';
 
 const route = useRoute();
-
-function getUser(id) {
-    //Mungkin bisa di ganti melakukan get ke api berdasarkan id nya
-    return users.find((row) => String(row.id) === String(id)) ?? null;
-}
+const { addToast } = useToast();
 
 const form = reactive({
     name: '',
@@ -24,26 +21,50 @@ const form = reactive({
     role: '',
 });
 
-const roleOptions = ['Admin', 'Kasir'];
+const roleOptions = ['owner', 'kasir'];
 
-function loadUser() {
-    const user = getUser(route.params.id);
-    if (!user) {
-        alert('Data pengguna tidak ditemukan');
-        return;
+async function loadUser() {
+    if (!route.params.id) return;
+
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/users/${route.params.id}`);
+        const user = response.data.data.items || response.data.data;
+
+        form.name = user.name;
+        form.username = user.username;
+        form.email = user.email;
+        form.phone = user.phone || null;
+        form.password = null;
+        form.role = user.role;
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data pengguna', 'danger');
+        console.error('Gagal mengambil data pengguna:', error);
     }
-
-    form.name = user.name;
-    form.username = user.username;
-    form.email = user.email;
-    form.phone = user.phone;
-    form.password = null;
-    form.role = user.role;
 }
 
-function submitForm() {
-    console.log(`PUT /users/${route.params.id}`, { ...form });
-    router.push({ name: 'users-view' });
+async function submitForm() {
+    const payload = {
+        name: form.name,
+        username: form.username,
+        email: form.email,
+        phone: form.phone,
+        role: form.role,
+    };
+
+    if (form.password) {
+        payload.password = form.password;
+    }
+
+    try {
+        const response = await axios.put(
+            `${import.meta.env.VITE_APP_API_URL}/users/${route.params.id}`,
+            payload,
+        );
+        addToast(response.data.message || 'Pengguna berhasil diperbarui', 'success');
+        router.push({ name: 'users-view' });
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal memperbarui pengguna', 'danger');
+    }
 }
 
 function cancel() {

@@ -1,10 +1,14 @@
 <script setup>
 import { reactive } from 'vue';
+import axios from 'axios';
 import BackLink from '@/components/BackLink.vue';
 import Button from '@/components/Button.vue';
 import InputText from '@/components/InputText.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import router from '@/router';
+import { useToast } from '@/composables/useToast.js';
+
+const { addToast } = useToast();
 
 const form = reactive({
     name: '',
@@ -15,11 +19,19 @@ const form = reactive({
     role: '',
 });
 
-const roleOptions = ['Admin', 'Kasir'];
+const roleOptions = ['owner', 'kasir'];
 
-function Submit() {
-    console.log('POST /users', form);
-    router.push({ name: 'users-view' });
+async function Submit() {
+    try {
+        const response = await axios.post(`${import.meta.env.VITE_APP_API_URL}/users`, {
+            ...form,
+            isActive: true,
+        });
+        addToast(response.data.message || 'Pengguna berhasil disimpan', 'success');
+        router.push({ name: 'users-view' });
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal menyimpan pengguna', 'danger');
+    }
 }
 
 function Cancel() {
