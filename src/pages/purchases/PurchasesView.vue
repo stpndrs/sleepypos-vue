@@ -6,8 +6,10 @@ import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
 import { useToast } from '@/composables/useToast.js';
+import { getRole } from '@/lib/auth';
 
 const { addToast } = useToast();
+const isOwner = getRole() === 'owner';
 
 function formatRupiah(value) {
     return 'Rp' + new Intl.NumberFormat('id-ID').format(value ?? 0);
@@ -102,10 +104,10 @@ onBeforeUnmount(() => {
                 <p class="page-description">Riwayat pembelian bahan dan alat pada sleepy-pos</p>
             </div>
             <div class="page-action">
-                <Link routeName="report-purchases-view" variant="primary"
+                <Link v-if="!isOwner" routeName="report-purchases-view" variant="primary"
                     ><i class="bi bi-bar-chart-steps"></i> Lihat Laporan Pembelian</Link
                 >
-                <Link routeName="create-purchases-view" variant="primary">Tambah Pembelian</Link>
+                <Link v-if="!isOwner" routeName="create-purchases-view" variant="primary">Tambah Pembelian</Link>
             </div>
         </section>
         <section class="page-body">
@@ -148,6 +150,7 @@ onBeforeUnmount(() => {
                     <template #aksi="{ row }">
                         <div class="action-buttons">
                             <Link
+                                v-if="!isOwner"
                                 route-name="edit-purchases-view"
                                 :param="{ id: row.id }"
                                 variant="primary-solid"
