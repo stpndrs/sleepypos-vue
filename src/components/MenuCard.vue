@@ -225,6 +225,7 @@ const handleOrder = () => {
 }
 
 .order-btn {
+  font-family: DM Sans;
   flex: 1;
   background-color: #17201d;
   color: #ffffff;
