@@ -126,6 +126,7 @@ watch(() => route.params.id, loadUser, { immediate: true });
                             v-model="form.password"
                             label="Password"
                             placeholder="Kosongkan jika tidak diubah"
+                            type="password"
                         />
 
                         <SelectInput

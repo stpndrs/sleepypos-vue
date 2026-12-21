@@ -92,6 +92,7 @@ function Cancel() {
                             label="Password"
                             placeholder="Password pengguna"
                             required
+                            type="password"
                         />
 
                         <SelectInput
