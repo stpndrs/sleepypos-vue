@@ -1,13 +1,15 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue';
 import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
 import { useToast } from '@/composables/useToast.js';
+import { getRole } from '@/lib/auth';
 
 const { addToast } = useToast();
+const isOwner = getRole() === 'owner';
 
 function formatRupiah(value) {
     return 'Rp' + new Intl.NumberFormat('id-ID').format(value ?? 0);
@@ -23,6 +25,7 @@ function resolveImageUrl(path) {
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
+const loading = ref(false);
 
 const purchasesData = ref([]);
 
@@ -39,6 +42,7 @@ async function fetchData() {
         params.search = searchQuery.value.trim();
     }
 
+    loading.value = true;
     try {
         const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/purchases`, { params });
         const result = response.data.data;
@@ -57,6 +61,8 @@ async function fetchData() {
     } catch (error) {
         addToast(error.response?.data?.message || 'Gagal mengambil data pembelian', 'danger');
         console.error('Gagal mengambil data pembelian:', error);
+    } finally {
+        loading.value = false;
     }
 }
 
@@ -70,7 +76,24 @@ function closeProof() {
     proofUrl.value = null;
 }
 
-watch([currentPage, perPage, searchQuery], fetchData, { immediate: true });
+function onKeydown(event) {
+    if (event.key === 'Escape') closeProof();
+}
+
+let searchTimer;
+watch(searchQuery, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        if (currentPage.value !== 1) currentPage.value = 1;
+        else fetchData();
+    }, 1000);
+});
+watch([currentPage, perPage], fetchData, { immediate: true });
+onMounted(() => document.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => {
+    clearTimeout(searchTimer);
+    document.removeEventListener('keydown', onKeydown);
+});
 </script>
 
 <template>
@@ -81,10 +104,10 @@ watch([currentPage, perPage, searchQuery], fetchData, { immediate: true });
                 <p class="page-description">Riwayat pembelian bahan dan alat pada sleepy-pos</p>
             </div>
             <div class="page-action">
-                <Link routeName="report-purchases-view" variant="primary"
+                <Link v-if="!isOwner" routeName="report-purchases-view" variant="primary"
                     ><i class="bi bi-bar-chart-steps"></i> Lihat Laporan Pembelian</Link
                 >
-                <Link routeName="create-purchases-view" variant="primary">Tambah Pembelian</Link>
+                <Link v-if="!isOwner" routeName="create-purchases-view" variant="primary">Tambah Pembelian</Link>
             </div>
         </section>
         <section class="page-body">
@@ -107,6 +130,7 @@ watch([currentPage, perPage, searchQuery], fetchData, { immediate: true });
                     ]"
                     :items="purchasesData"
                     :hide="['id', 'items']"
+                    :loading="loading"
                 >
                     <template #cell-total="{ row }">{{ formatRupiah(row.total) }}</template>
                     <template #cell-bukti="{ row }">
@@ -126,6 +150,7 @@ watch([currentPage, perPage, searchQuery], fetchData, { immediate: true });
                     <template #aksi="{ row }">
                         <div class="action-buttons">
                             <Link
+                                v-if="!isOwner"
                                 route-name="edit-purchases-view"
                                 :param="{ id: row.id }"
                                 variant="primary-solid"

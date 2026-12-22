@@ -35,11 +35,13 @@ const router = createRouter({
             path: '',
             component: LandingPageView,
             name: 'landing-page',
+            meta: { public: true },
         },
         {
             path: '/login',
             component: LoginView,
             name: 'login',
+            meta: { public: true },
         },
         {
             component: Main,
@@ -239,6 +241,7 @@ const router = createRouter({
                 {
                     path: '/users',
                     name: 'users',
+                    meta: { roles: ['owner'] },
                     children: [
                         {
                             path: '/users',
@@ -263,6 +266,14 @@ const router = createRouter({
             ],
         },
     ],
+});
+
+router.beforeEach((to) => {
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!to.meta.public && !token) return { name: 'login' };
+    if (to.name === 'login' && token) return { name: 'dashboard' };
+    if (to.meta.roles && !to.meta.roles.includes(user?.role)) return { name: 'dashboard' };
 });
 
 export default router;

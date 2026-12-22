@@ -1,41 +1,88 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
 import Button from '@/components/Button.vue';
 import router from '@/router';
-import { users } from '@/data/users';
+import { useToast } from '@/composables/useToast.js';
+
+const { addToast } = useToast();
 
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
+const loading = ref(false);
 
-const filteredUsers = computed(() => {
-    const query = searchQuery.value.toLowerCase();
-    return users.filter((user) =>
-        [user.name, user.username, user.email].some((value) => value.toLowerCase().includes(query)),
-    );
-});
+const usersData = ref([]);
+const totalItems = ref(0);
+const totalPages = computed(() => Math.max(1, Math.ceil(totalItems.value / perPage.value)));
 
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredUsers.value.length / perPage.value)));
-
-const usersData = computed(() => {
-    const start = (currentPage.value - 1) * perPage.value;
-    return filteredUsers.value.slice(start, start + perPage.value).map((user, index) => ({
-        no: start + index + 1,
-        ...user,
-    }));
-});
-
-watch(searchQuery, () => {
-    currentPage.value = 1;
-});
-
-function confirmDelete() {
-    confirm('Apakah Anda yakin ingin menghapus pengguna ini?');
+function roleLabel(role) {
+    if (role === 'owner') return 'Owner';
+    if (role === 'kasir') return 'Kasir';
+    return role || '-';
 }
+
+async function fetchData() {
+    const params = {
+        page: currentPage.value,
+        limit: perPage.value,
+    };
+
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
+
+    loading.value = true;
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/users`, { params });
+        const result = response.data.data;
+        const start = (currentPage.value - 1) * perPage.value;
+
+        usersData.value = (result.items || []).map((item, index) => ({
+            no: start + index + 1,
+            id: item.id,
+            nama: item.name,
+            username: item.username,
+            email: item.email,
+            phone: item.phone || '-',
+            role: roleLabel(item.role),
+        }));
+        totalItems.value = result.meta?.total ?? 0;
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data pengguna', 'danger');
+        console.error('Gagal mengambil data pengguna:', error);
+    } finally {
+        loading.value = false;
+    }
+}
+
+let searchTimer;
+watch(searchQuery, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        if (currentPage.value !== 1) currentPage.value = 1;
+        else fetchData();
+    }, 1000);
+});
+watch([currentPage, perPage], fetchData, { immediate: true });
+
+async function confirmDelete(row) {
+    if (!confirm(`Hapus pengguna ${row.nama}?`)) return;
+
+    try {
+        const response = await axios.delete(`${import.meta.env.VITE_APP_API_URL}/users/${row.id}`);
+        addToast(response.data.message || 'Pengguna berhasil dihapus', 'success');
+        await fetchData();
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal menghapus pengguna', 'danger');
+    }
+}
+
+onBeforeUnmount(() => clearTimeout(searchTimer));
 </script>
 
 <template>
@@ -61,6 +108,7 @@ function confirmDelete() {
                     :head="['NO', 'NAMA', 'USERNAME', 'EMAIL', 'PHONE NUMBER', 'ROLE', 'AKSI']"
                     :items="usersData"
                     :hide="['id']"
+                    :loading="loading"
                 >
                     <template #aksi="{ row }">
                         <div class="action-buttons">
@@ -76,7 +124,7 @@ function confirmDelete() {
                             <Button
                                 variant="border-danger"
                                 aria-label="Hapus pengguna"
-                                @click="confirmDelete"
+                                @click="confirmDelete(row)"
                             >
                                 <i class="bi bi-trash"></i>
                             </Button>

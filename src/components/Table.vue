@@ -14,6 +14,14 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    loading: {
+        type: Boolean,
+        default: false,
+    },
+    skeletonRows: {
+        type: Number,
+        default: 5,
+    },
 });
 
 const tableColumns = computed(() => {
@@ -35,19 +43,28 @@ const tableColumns = computed(() => {
                 </tr>
             </thead>
             <tbody>
-                <tr v-if="items.length === 0">
-                    <td :colspan="head.length" class="empty-row">Belum ada data</td>
-                </tr>
-                <tr v-for="(row, index) in items" :key="index">
-                    <td v-for="col in tableColumns" :key="col">
-                        <slot :name="`cell-${col}`" :row="row" :value="row[col]">
-                            {{ row[col] }}
-                        </slot>
-                    </td>
-                    <td v-if="$slots.aksi">
-                        <slot name="aksi" :row="row" :index="index" />
-                    </td>
-                </tr>
+                <template v-if="loading">
+                    <tr v-for="n in skeletonRows" :key="'sk-' + n" class="skeleton-row">
+                        <td v-for="c in head.length" :key="c">
+                            <div class="skeleton-cell"></div>
+                        </td>
+                    </tr>
+                </template>
+                <template v-else>
+                    <tr v-if="items.length === 0">
+                        <td :colspan="head.length" class="empty-row">Belum ada data</td>
+                    </tr>
+                    <tr v-for="(row, index) in items" :key="index">
+                        <td v-for="col in tableColumns" :key="col">
+                            <slot :name="`cell-${col}`" :row="row" :value="row[col]">
+                                {{ row[col] }}
+                            </slot>
+                        </td>
+                        <td v-if="$slots.aksi">
+                            <slot name="aksi" :row="row" :index="index" />
+                        </td>
+                    </tr>
+                </template>
             </tbody>
         </table>
     </div>
@@ -99,5 +116,25 @@ tbody tr:last-child td {
 .empty-row {
     color: #8a8a8a;
     font-weight: normal;
+}
+
+.skeleton-cell {
+    height: 14px;
+    width: 100%;
+    max-width: 140px;
+    margin: 0 auto;
+    border-radius: 6px;
+    background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 37%, #f0f0f0 63%);
+    background-size: 400% 100%;
+    animation: skeleton-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+    0% {
+        background-position: 100% 0;
+    }
+    100% {
+        background-position: 0 0;
+    }
 }
 </style>

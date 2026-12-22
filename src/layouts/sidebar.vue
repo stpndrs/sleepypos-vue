@@ -1,5 +1,6 @@
 <script setup>
 import { useRoute, useRouter } from 'vue-router';
+import { clearAuth, getRole } from '@/lib/auth';
 
 defineProps({
     hide: {
@@ -10,6 +11,13 @@ defineProps({
 
 defineEmits(['toggle']);
 const route = useRoute();
+const router = useRouter();
+const role = getRole();
+
+function logout() {
+    clearAuth();
+    router.push({ name: 'login' });
+}
 
 const menus = [
     {
@@ -22,6 +30,7 @@ const menus = [
         title: 'Pengguna', 
         icon: 'bi-person', 
         link: '/users', 
+        roles: ['owner'],
         active: route.name.includes('users-view', 'create-users-view', 'edit-users-view') ,
     },
     {
@@ -66,7 +75,7 @@ const menus = [
         link: '/inventories',
         active: route.name.includes('inventories-view', 'detail-inventories-view'),
     },
-];
+].filter((menu) => !menu.roles || menu.roles.includes(role));
 </script>
 
 <template>
@@ -91,6 +100,14 @@ const menus = [
                         <i :class="['bi', item.icon]"></i>
                     </span>
                     <span class="menu-text" v-if="!hide">{{ item.title }}</span>
+                </a>
+            </li>
+            <li class="menu-item logout-item" :data-tooltip="hide ? 'Keluar' : null">
+                <a href="#" class="menu-link" @click.prevent="logout">
+                    <span class="menu-icon">
+                        <i class="bi bi-box-arrow-left"></i>
+                    </span>
+                    <span class="menu-text" v-if="!hide">Keluar</span>
                 </a>
             </li>
         </ul>
@@ -185,6 +202,7 @@ header .header-content p:nth-child(2) {
     flex-direction: column;
     gap: 5px;
     align-items: center;
+    flex: 1;
 }
 
 .menus .menu-item {
@@ -239,6 +257,14 @@ header .header-content p:nth-child(2) {
 
 #sidebar:not(.is-hide) .menus .menu-link {
     justify-content: flex-start;
+}
+
+.logout-item {
+    margin-top: auto;
+}
+
+.logout-item .menu-link:hover {
+    color: #dc2626;
 }
 
 .menu-icon {
@@ -313,6 +339,10 @@ header .header-content p:nth-child(2) {
 
     .menus .menu-item a .menu-text {
         display: none !important;
+    }
+
+    .logout-item {
+        margin-top: 0;
     }
 
     #sidebar.is-hide .menu-item[data-tooltip]:hover::after,
