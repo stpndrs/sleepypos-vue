@@ -104,6 +104,7 @@ async function submitForm() {
         for (const item of form.items) {
             const productImage = await uploadItemImage(item);
             purchasingDetails.push({
+                description: item.description,
                 price: Number(item.price) || 0,
                 quantity: Number(item.quantity) || 0,
                 units: item.unit,
