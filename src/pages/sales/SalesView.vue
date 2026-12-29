@@ -7,7 +7,9 @@ import SelectInput from '@/components/SelectInput.vue';
 import TransactionCard from '@/components/TransactionCard.vue';
 import Link from '@/components/Link.vue';
 import { useToast } from '@/composables/useToast.js';
+import { getRole } from '@/lib/auth';
 
+const isOwner = getRole() === 'owner';
 const { addToast } = useToast();
 
 // Filter States
@@ -126,7 +128,8 @@ onMounted(() => {
                 <p class="page-description">Riwayat transaksi penjualan pada sleepy-pos</p>
             </div>
             <div class="page-action">
-                <Link routeName="report-sales-view" variant="primary"><i class="bi bi-bar-chart-steps"></i> Lihat
+                <Link v-show="isOwner" routeName="report-sales-view" variant="primary"><i
+                        class="bi bi-bar-chart-steps"></i> Lihat
                     Laporan Penjualan</Link>
                 <Link routeName="create-sales-view" variant="primary">Tambah Transaksi</Link>
             </div>

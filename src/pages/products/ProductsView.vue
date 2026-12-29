@@ -9,7 +9,9 @@ import Button from '@/components/Button.vue';
 import SelectInput from '@/components/SelectInput.vue';
 import axios from 'axios';
 import { useToast } from '@/composables/useToast';
+import { getRole } from '@/lib/auth';
 
+const isOwner = getRole() === 'owner';
 function formatRupiah(value) {
     return 'Rp' + new Intl.NumberFormat('id-ID').format(value ?? 0);
 }
@@ -111,7 +113,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                 <h1 class="page-title">Daftar produk</h1>
                 <p class="page-description">Daftar produk penjualan</p>
             </div>
-            <div class="page-action">
+            <div class="page-action" v-show="isOwner">
                 <Link routeName="create-products-view" variant="primary">Tambah produk</Link>
             </div>
         </section>
@@ -122,15 +124,23 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                     :options="categoryOptions" />
             </section>
             <section class="data">
-                <ObjectTable :head="[
+                <ObjectTable :head="isOwner ? [
                     'KODE PRODUK',
                     'NAMA',
                     'HARGA',
                     'SATUAN',
                     'KATEGORI',
-                    'CATATAN',
                     'FOTO PRODUK',
+                    'CATATAN',
                     'AKSI',
+                ] : [
+                    'KODE PRODUK',
+                    'NAMA',
+                    'HARGA',
+                    'SATUAN',
+                    'KATEGORI',
+                    'FOTO PRODUK',
+                    'CATATAN',
                 ]" :items="products" :hide="['id', 'isActive', 'inventories']">
                     <template #cell-price="{ row }">{{ formatRupiah(row.price) }}</template>
                     <template #cell-images="{ row }">
@@ -141,7 +151,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                             <span v-else>-</span>
                         </div>
                     </template>
-                    <template #aksi="{ row }">
+                    <template v-if="isOwner" #aksi="{ row }">
                         <div class="action-buttons">
                             <Button variant="primary-solid"
                                 @click="router.push({ name: 'edit-products-view', params: { id: row.id } })">
