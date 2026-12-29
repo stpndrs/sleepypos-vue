@@ -1,119 +1,67 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
 import Button from '@/components/Button.vue';
-import router from '@/router';
+import { useToast } from '@/composables/useToast.js';
+import { getRole } from '@/lib/auth';
+
+const { addToast } = useToast();
+const isOwner = getRole() === 'owner';
+
+function resolveImageUrl(path) {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    const baseUrl = import.meta.env.VITE_APP_API_URL.replace(/\/api\/?$/, '');
+    return `${baseUrl}${path}`;
+}
 
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
+const loading = ref(false);
 const imageUrl = ref(null);
 
-const customers = ref([
-    {
-        no: 1,
-        name: 'rizky',
-        prodi: 'Sistem Informasi',
-        angkatan: '2022',
-        notes: 'Pelanggan',
-        phone: '081234567890',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 1,
-    },
-    {
-        no: 2,
-        name: 'rakha',
-        prodi: '-',
-        angkatan: '-',
-        notes: 'Pelanggan',
-        phone: '085845797669',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 2,
-    },
-    {
-        no: 3,
-        name: 'stipen',
-        prodi: 'Informatika',
-        angkatan: '2023',
-        notes: 'Pelanggan',
-        phone: '082198765432',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 3,
-    },
-    {
-        no: 4,
-        name: 'fadhil',
-        prodi: 'Bisnis Digital',
-        angkatan: '2025',
-        notes: 'Pelanggan',
-        phone: '081398761234',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 4,
-    },
-    {
-        no: 5,
-        name: 'Dimas',
-        prodi: 'Teknik Komputer',
-        angkatan: '2022',
-        notes: 'Pelanggan',
-        phone: '087812345678',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 5,
-    },
-    {
-        no: 6,
-        name: 'chandra',
-        prodi: '-',
-        angkatan: '-',
-        notes: 'Pelanggan',
-        phone: '081298765432',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 6,
-    },
-    {
-        no: 7,
-        name: 'virza',
-        prodi: 'Rekayasa Perangkat Lunak',
-        angkatan: '2023',
-        notes: 'Pelanggan',
-        phone: '085712349876',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 7,
-    },
-    {
-        no: 8,
-        name: 'ruben',
-        prodi: '-',
-        angkatan: '-',
-        notes: 'Pelanggan',
-        phone: '082234567891',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 8,
-    },
-    {
-        no: 9,
-        name: 'dhimaz',
-        prodi: 'Sistem Informasi',
-        angkatan: '2024',
-        notes: 'Pelanggan',
-        phone: '081345678912',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 9,
-    },
-    {
-        no: 10,
-        name: 'rizky',
-        prodi: 'Informasi Teknologi',
-        angkatan: '2022',
-        notes: 'Pelanggan',
-        phone: '087798765432',
-        photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSusWVyiamRr1PmCjAsQcCMezWggQE2amRP6g5nWjTOw&s=10',
-        id: 10,
+const customers = ref([]);
+const totalItems = ref(0);
+const totalPages = computed(() => Math.max(1, Math.ceil(totalItems.value / perPage.value)));
+
+async function fetchData() {
+    const params = {
+        page: currentPage.value,
+        limit: perPage.value,
+    };
+
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
     }
-]);
+
+    loading.value = true;
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/customers`, { params });
+        const result = response.data.data;
+
+        customers.value = (result.items || []).map((item, index) => ({
+            no: (currentPage.value - 1) * perPage.value + index + 1,
+            name: item.name || '-',
+            prodi: item.studyProgram || '-',
+            angkatan: item.cohortYear || '-',
+            notes: item.notes || '-',
+            phone: item.phoneNumber || '-',
+            photo: resolveImageUrl(item.photo),
+            id: item.id,
+        }));
+        totalItems.value = result.meta?.total ?? 0;
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data pelanggan', 'danger');
+        console.error('Gagal mengambil data pelanggan:', error);
+    } finally {
+        loading.value = false;
+    }
+}
 
 function openImage(url) {
     imageUrl.value = url;
@@ -123,9 +71,44 @@ function closeImage() {
     imageUrl.value = null;
 }
 
-function Delete() {
-    confirm('Apakah anda yakin ingin menghapus data pelanggan ini?');
+function onKeydown(event) {
+    if (event.key === 'Escape') closeImage();
 }
+
+async function deleteCustomer(id) {
+    if (!confirm('Apakah anda yakin ingin menghapus data pelanggan ini?')) return;
+
+    try {
+        const response = await axios.delete(`${import.meta.env.VITE_APP_API_URL}/customers/${id}`);
+        addToast(response.data.message || 'Data pelanggan berhasil dihapus', 'success');
+
+        if (customers.value.length === 1 && currentPage.value > 1) {
+            currentPage.value -= 1;
+        } else {
+            await fetchData();
+        }
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal menghapus data pelanggan', 'danger');
+        console.error('Gagal menghapus data pelanggan:', error);
+    }
+}
+
+let searchTimer;
+watch(searchQuery, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        if (currentPage.value !== 1) currentPage.value = 1;
+        else fetchData();
+    }, 500);
+});
+
+watch([currentPage, perPage], fetchData, { immediate: true });
+
+onMounted(() => document.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => {
+    clearTimeout(searchTimer);
+    document.removeEventListener('keydown', onKeydown);
+});
 </script>
 
 <template>
@@ -134,7 +117,7 @@ function Delete() {
             <div class="page-identity">
                 <h1 class="page-title">Daftar Pelanggan</h1>
             </div>
-            <div class="page-action">
+            <div v-if="!isOwner" class="page-action">
                 <Link routeName="create-customers-view" variant="primary">Tambah Pelanggan</Link>
             </div>
         </section>
@@ -144,33 +127,54 @@ function Delete() {
                 <SearchInput v-model="searchQuery" placeholder="Cari berdasarkan nama atau nomor telepon pelanggan" />
             </section>
             <section class="data">
-                <ObjectTable :head="[
-                    'NO',
-                    'NAME',
-                    'PROGRAM STUDI',
-                    'ANGKATAN',
-                    'KETERANGAN',
-                    'PHONE NUMBER',
-                    'FOTO PELANGGAN',
-                    'AKSI',
-                ]" :items="customers" :hide="['id']">
+                <ObjectTable
+                    :head="[
+                        'NO',
+                        'NAME',
+                        'PROGRAM STUDI',
+                        'ANGKATAN',
+                        'KETERANGAN',
+                        'PHONE NUMBER',
+                        'FOTO PELANGGAN',
+                        'AKSI',
+                    ]"
+                    :items="customers"
+                    :hide="['id']"
+                    :loading="loading"
+                >
                     <template #cell-photo="{ row }">
                         <div class="action-buttons">
-                            <Button variant="primary-solid" aria-label="Lihat foto pelanggan"
-                                @click="openImage(row.photo)">
+                            <Button
+                                v-if="row.photo"
+                                variant="primary-solid"
+                                aria-label="Lihat foto pelanggan"
+                                @click="openImage(row.photo)"
+                            >
                                 <i class="bi bi-image"></i>
                             </Button>
+                            <span v-else>-</span>
                         </div>
                     </template>
                     <template #aksi="{ row }">
                         <div class="action-buttons">
-                            <Button variant="primary-solid" aria-label="Edit pelanggan"
-                                @click="router.push({ name: 'edit-customers-view', params: { id: row.id } })">
-                                <i class="bi bi-pencil"></i>
-                            </Button>
-                            <Button variant="border-danger" aria-label="Hapus pelanggan" @click="Delete">
-                                <i class="bi bi-trash"></i>
-                            </Button>
+                            <template v-if="!isOwner">
+                                <Link
+                                    route-name="edit-customers-view"
+                                    :param="{ id: row.id }"
+                                    variant="primary-solid"
+                                    aria-label="Edit pelanggan"
+                                >
+                                    <i class="bi bi-pencil"></i>
+                                </Link>
+                                <Button
+                                    variant="border-danger"
+                                    aria-label="Hapus pelanggan"
+                                    @click="deleteCustomer(row.id)"
+                                >
+                                    <i class="bi bi-trash"></i>
+                                </Button>
+                            </template>
+                            <span v-else>-</span>
                         </div>
                     </template>
                 </ObjectTable>
@@ -179,7 +183,7 @@ function Delete() {
 
         <section class="page-footer">
             <div class="pagination-footer">
-                <Pagination v-model:currentPage="currentPage" v-model:perPage="perPage" :totalPages="10" />
+                <Pagination v-model:currentPage="currentPage" v-model:perPage="perPage" :totalPages="totalPages" />
             </div>
         </section>
 
@@ -275,6 +279,7 @@ function Delete() {
 
 @media (max-width: 991.98px) {
     .page-body .filters {
+        width: 100%;
         flex-direction: column;
         align-items: stretch;
         gap: 12px;

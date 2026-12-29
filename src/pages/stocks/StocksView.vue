@@ -1,84 +1,81 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 import DateRangeInput from '@/components/DateRangeInput.vue';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
-import Button from '@/components/Button.vue';
-import router from '@/router';
+import { useToast } from '@/composables/useToast.js';
+import { getRole } from '@/lib/auth';
+
+const { addToast } = useToast();
+const isOwner = getRole() === 'owner';
 
 const startDate = ref('');
 const endDate = ref('');
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
+const loading = ref(false);
 
-const stocks = ref([
-    {
-        id: 1,
-        code: 'F0001',
-        name: 'CHEESECUIT KEJU',
-        qty: 1,
-        unit: 'PCS',
-        date: '03/10/2026',
-        notes: 'ya',
-    },
-    {
-        id: 2,
-        code: 'F0002',
-        name: 'CHEESECUIT OREO',
-        qty: 2,
-        unit: 'PCS',
-        date: '03/10/2026',
-        notes: 'ok',
-    },
-    {
-        id: 3,
-        code: 'F0003',
-        name: 'CHEESECUIT MILO',
-        qty: 1,
-        unit: 'PCS',
-        date: '02/10/2026',
-        notes: 'hmm',
-    },
-    {
-        id: 4,
-        code: 'F0004',
-        name: 'CHEESECUIT RED VELVET',
-        qty: 3,
-        unit: 'PCS',
-        date: '02/10/2026',
-        notes: 'hoho',
-    },
-    {
-        id: 5,
-        code: 'D0001',
-        name: 'KOPI COLD BREW',
-        qty: 3,
-        unit: 'PCS',
-        date: '02/10/2026',
-        notes: '-',
-    },
-    {
-        id: 6,
-        code: 'D0002',
-        name: 'KOPI THAI',
-        qty: 3,
-        unit: 'PCS',
-        date: '02/10/2026',
-        notes: '-',
-    },
-    {
-        id: 7,
-        code: 'D0003',
-        name: 'KOPI LATTE',
-        qty: 3,
-        unit: 'PCS',
-        date: '01/10/2026',
-        notes: '-',
-    },
-]);
+const stocks = ref([]);
+const totalItems = ref(0);
+const totalPages = computed(() => Math.max(1, Math.ceil(totalItems.value / perPage.value)));
+
+async function fetchData() {
+    const params = {
+        page: currentPage.value,
+        limit: perPage.value,
+    };
+
+    if (searchQuery.value.trim() !== '') {
+        params.search = searchQuery.value.trim();
+    }
+    if (startDate.value) {
+        params.startDate = startDate.value;
+    }
+    if (endDate.value) {
+        params.endDate = endDate.value;
+    }
+
+    loading.value = true;
+    try {
+        const response = await axios.get(`${import.meta.env.VITE_APP_API_URL}/stocks`, { params });
+        const result = response.data.data;
+
+        stocks.value = (result.items || []).map((item) => ({
+            id: item.id,
+            code: item.inventory?.product?.code || '-',
+            name: item.inventory?.product?.name || '-',
+            qty: item.stock,
+            unit: item.inventory?.product?.unit?.toUpperCase() || '-',
+            date: item.datetime ? new Date(item.datetime).toLocaleDateString('id-ID') : '-',
+            notes: item.notes || '-',
+        }));
+        totalItems.value = result.meta?.total ?? 0;
+    } catch (error) {
+        addToast(error.response?.data?.message || 'Gagal mengambil data riwayat stok', 'danger');
+        console.error('Gagal mengambil data stok:', error);
+    } finally {
+        loading.value = false;
+    }
+}
+
+let searchTimer;
+watch([searchQuery, startDate, endDate], () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        if (currentPage.value !== 1) currentPage.value = 1;
+        else fetchData();
+    }, 500);
+});
+
+watch([currentPage, perPage], fetchData, { immediate: true });
+
+onBeforeUnmount(() => {
+    clearTimeout(searchTimer);
+});
 </script>
 
 <template>
@@ -93,27 +90,30 @@ const stocks = ref([
             <section class="filters">
                 <DateRangeInput v-model:startDate="startDate" v-model:endDate="endDate" />
                 <SearchInput v-model="searchQuery" placeholder="Cari berdasarkan nama atau kode produk" />
-                <div class="filters-action">
+                <div v-if="!isOwner" class="filters-action">
                     <Link routeName="create-stocks-view" variant="primary-solid">Tambah Stok</Link>
                 </div>
             </section>
 
             <section class="data">
-                <ObjectTable :head="[
-                    'KODE PRODUK',
-                    'NAMA',
-                    'QTY',
-                    'SATUAN',
-                    'TANGGAL',
-                    'CATATAN',
-                    'AKSI',
-                ]" :items="stocks" :hide="['id']">
+                <ObjectTable
+                    :head="['KODE PRODUK', 'NAMA', 'QTY', 'SATUAN', 'TANGGAL', 'CATATAN', 'AKSI']"
+                    :items="stocks"
+                    :hide="['id']"
+                    :loading="loading"
+                >
                     <template #aksi="{ row }">
                         <div class="action-buttons">
-                            <Button variant="primary-solid" aria-label="Edit stok"
-                                @click="router.push({ name: 'edit-stocks-view', params: { id: row.id } })">
+                            <Link
+                                v-if="!isOwner"
+                                route-name="edit-stocks-view"
+                                :param="{ id: row.id }"
+                                variant="primary-solid"
+                                aria-label="Edit stok"
+                            >
                                 <i class="bi bi-pencil"></i>
-                            </Button>
+                            </Link>
+                            <span v-else>-</span>
                         </div>
                     </template>
                 </ObjectTable>
@@ -122,7 +122,7 @@ const stocks = ref([
 
         <section class="page-footer">
             <div class="pagination-footer">
-                <Pagination v-model:currentPage="currentPage" v-model:perPage="perPage" :totalPages="10" />
+                <Pagination v-model:currentPage="currentPage" v-model:perPage="perPage" :totalPages="totalPages" />
             </div>
         </section>
     </div>
@@ -165,7 +165,7 @@ const stocks = ref([
 }
 
 @media (max-width: 991.98px) {
-    .page-body.filters {
+    .page-body .filters {
         flex-direction: column;
         align-items: stretch;
         gap: 12px;
