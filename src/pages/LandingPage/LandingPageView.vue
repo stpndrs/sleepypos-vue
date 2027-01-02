@@ -1,137 +1,321 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted} from 'vue'
-import heroImage from '@/assets/hero-chef.jpg'
-import Button from '@/components/Button.vue'
-import MenuCard from '@/components/MenuCard.vue'
-import DetailPreorder from '@/components/DetailPreorder.vue'
-import ChatBoox from '@/components/ChatBox.vue'
-const menuItems = ref([
-  {
-    id: 1,
-    category: 'CHEESECUIT',
-    title: 'Classic Crunchy Cheesecuit',
-    price: 'Rp 28.000',
-    description: 'Layer biskuit renyah berpadu krim keju melimpah dan taburan keju parut gurih',
-    image: ''
-  },
-  {
-    id: 2,
-    category: 'CHEESECUIT',
-    title: 'Double Choco Cheesecuit',
-    price: 'Rp 32.000',
-    description: 'Perpaduan krim keju lembut dengan cokelat lumer premium',
-    image: ''
-  },
-  {
-    id: 3,
-    category: 'COFFEE',
-    title: 'Sleepy Ruben Milk Coffe',
-    price: 'Rp 25.000',
-    description: 'lorem ipsum dolor somting i forgot',
-    image: ''
-  },
-  {
-    id: 4,
-    category: 'COFFEE',
-    title: 'Caramel Machiato Chill',
-    price: 'Rp 22.000',
-    description: 'lorem ipsum dolor somting i forgot',
-    image: ''
-  },
-  {
-    id: 5,
-    category: 'bundle',
-    title: 'Combo Santai(Chesecuit + kopi)',
-    price: 'Rp 45.000',
-    description: 'lorem ipsum dolor somting i forgot',
-    image: ''
-  },
-  {
-    id: 6,
-    category: 'bundle',
-    title: 'Combo Sweet Tooth',
-    price: 'Rp 52.000',
-    description: 'lorem ipsum dolor somting i forgot',
-    image: ''
-  }
-])
+import { ref, onMounted, onUnmounted } from 'vue';
+import axios from 'axios';
+import { useToast } from '@/composables/useToast.js';
+import heroImage from '@/assets/hero-chef.jpg';
+import Button from '@/components/Button.vue';
+import MenuCard from '@/components/MenuCard.vue';
+import DetailPreorder from '@/components/DetailPreorder.vue';
+import ChatBoox from '@/components/ChatBox.vue';
 
-const handleExploreMenu = () => {
-  console.log('Tombol explore ditekan!')
-}
+const API_URL = import.meta.env.VITE_APP_API_URL;
+const { addToast } = useToast();
 
-const categories = ['Semua', 'Cheesecuit', 'Coffee', 'Bundles']
-const activeCategory = ref('Semua')
-const showImage = ref(false)
-const selectedImageUrl = ref('')
-const showPreorderModal = ref(false)
-const selectedPreorderData = ref(null)
+// Menu & filter kategori
+const menuItems = ref([]);
+const isLoadingMenus = ref(false);
+const categories = ['Semua', 'Cheesecuit', 'Coffee', 'Bundles'];
+const activeCategory = ref('Semua');
 
-const selectCategory = (category) => {
-  activeCategory.value = category
-}
-
-const handleOrder = (orderData) => {
-  selectedPreorderData.value = orderData
-  showPreorderModal.value = true
-}
-
-const handleConfirmOrder = (finalData) => {
-  console.log('Pesanan disubmit:', finalData)
-  alert(`Pesanan ${finalData.title} (x${finalData.quantity}) atas nama ${finalData.customerInfo.name} telah diterima!`)
-  
-  showPreorderModal.value = false
-}
-const handleKeydown = (e) => {
-  if (e.key === 'Escape' && showPreorderModal.value) {
-    showPreorderModal.value = false
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeydown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeydown)
-})
-const categoryMap = {
+const categoryQueryMap = {
   Cheesecuit: 'cheesecuit',
   Coffee: 'coffee',
-  Bundles: 'bundle'
-}
+  Bundles: 'bundles',
+};
 
-const filteredMenuItems = computed(() => {
-  if (activeCategory.value === 'Semua') return menuItems.value
-  const target = categoryMap[activeCategory.value] ?? activeCategory.value.toLowerCase()
-  return menuItems.value.filter(
-    (item) => item.category.toLowerCase() === target
-  )
-})
-const phone = ref('')
+// Modal preview gambar & pre-order
+const showImage = ref(false);
+const selectedImageUrl = ref('');
+const showPreorderModal = ref(false);
+const selectedPreorderData = ref(null);
+const isSubmittingPreorder = ref(false);
+const preorderError = ref('');
+const showPreorderSuccess = ref(false);
+const preorderSuccessData = ref(null);
 
+// Form kontak
+const contactName = ref('');
+const phone = ref('');
+const contactMessage = ref('');
+const isSubmittingContact = ref(false);
+
+// Navbar mobile
+const isMenuOpen = ref(false);
+
+const extractMenus = (response) => {
+  if (Array.isArray(response.data?.data)) return response.data.data;
+  if (Array.isArray(response.data?.data?.items)) return response.data.data.items;
+  if (Array.isArray(response.data?.data?.data)) return response.data.data.data;
+  if (Array.isArray(response.data)) return response.data;
+  return [];
+};
+
+const getErrorMessage = (error, fallback) => {
+  const msg = error.response?.data?.message;
+  return Array.isArray(msg) ? msg[0] : msg || fallback;
+};
+
+// 1. Ambil daftar menu dari backend
+const fetchMenus = async (category = activeCategory.value) => {
+  isLoadingMenus.value = true;
+  try {
+    const queryCategory = categoryQueryMap[category];
+    const response = await axios.get(`${API_URL}/landingpage/menus`, {
+      params: queryCategory ? { category: queryCategory } : undefined,
+    });
+
+    menuItems.value = extractMenus(response).map((item) => ({
+      id: item.id,
+      category: item.category,
+      title: item.title,
+      price: item.price,
+      priceNumeric: item.priceNumeric,
+      unit: item.unit,
+      description: item.description ?? '',
+      image: item.image ?? '',
+    }));
+  } catch (error) {
+    addToast(getErrorMessage(error, 'Gagal memuat daftar menu'), 'danger');
+    console.error('Gagal memuat daftar menu:', error);
+    menuItems.value = [];
+  } finally {
+    isLoadingMenus.value = false;
+  }
+};
+
+const selectCategory = (category) => {
+  activeCategory.value = category;
+  fetchMenus(category);
+};
+
+const handleExploreMenu = () => {
+  document.getElementById('menu')?.scrollIntoView({ behavior: 'smooth' });
+};
+
+// Preview gambar menu
+const openImage = (imageUrl) => {
+  if (!imageUrl) return;
+  selectedImageUrl.value = imageUrl;
+  showImage.value = true;
+};
+
+const closeImage = () => {
+  showImage.value = false;
+  selectedImageUrl.value = '';
+};
+
+// 2. Modal & submit pre-order
+const handleOrder = (orderData) => {
+  preorderError.value = '';
+  selectedPreorderData.value = orderData;
+  showPreorderModal.value = true;
+};
+
+const closePreorderModal = () => {
+  if (isSubmittingPreorder.value) return;
+  showPreorderModal.value = false;
+  preorderError.value = '';
+};
+
+const closePreorderSuccess = () => {
+  showPreorderSuccess.value = false;
+  preorderSuccessData.value = null;
+};
+
+const handleConfirmOrder = async (finalData) => {
+  if (isSubmittingPreorder.value) return;
+
+  preorderError.value = '';
+
+  const rawId = finalData?.productId ?? finalData?.id;
+  const productId = String(rawId ?? '').trim();
+  const quantity = Number(finalData?.quantity);
+  const name = String(finalData?.customerInfo?.name ?? '').trim();
+  const phoneNumber = String(finalData?.customerInfo?.phone ?? '').trim();
+  const notes = String(finalData?.customerInfo?.notes ?? '').trim();
+
+  if (!productId) {
+    preorderError.value = 'Produk wajib dipilih';
+    addToast(preorderError.value, 'danger');
+    return;
+  }
+
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    preorderError.value = 'Quantity harus berupa angka bulat minimal 1';
+    addToast(preorderError.value, 'danger');
+    return;
+  }
+
+  if (!name || !phoneNumber) {
+    preorderError.value = 'Mohon isi ini terlebih dahulu';
+    addToast(preorderError.value, 'danger');
+    return;
+  }
+
+  if (name.length > 100) {
+    preorderError.value = 'Nama maksimal 100 karakter';
+    addToast(preorderError.value, 'danger');
+    return;
+  }
+
+  if (!/^\d+$/.test(phoneNumber)) {
+    preorderError.value = 'Harus kirim angka';
+    addToast(preorderError.value, 'danger');
+    return;
+  }
+
+  if (phoneNumber.length > 20) {
+    preorderError.value = 'Nomor telepon maksimal 20 digit';
+    addToast(preorderError.value, 'danger');
+    return;
+  }
+
+  if (notes.length > 500) {
+    preorderError.value = 'Catatan maksimal 500 karakter';
+    addToast(preorderError.value, 'danger');
+    return;
+  }
+
+  isSubmittingPreorder.value = true;
+  try {
+    const payload = {
+      productId,
+      quantity,
+      customerInfo: {
+        name,
+        phone: phoneNumber,
+        ...(notes ? { notes } : {}),
+      },
+    };
+
+    const response = await axios.post(`${API_URL}/landingpage/preorders`, payload);
+    const createdSale = response.data?.data ?? {};
+    const successMsg =
+      response.data?.message ||
+      `Pesanan ${finalData?.title || 'menu'} (x${quantity}) berhasil disimpan!`;
+
+    preorderSuccessData.value = {
+      message: successMsg,
+      code: createdSale.code || '-',
+      title: finalData?.title || 'Menu pilihan',
+      quantity,
+      customerName: createdSale.customerName || name,
+      customerPhone: createdSale.customerPhone || phoneNumber,
+      notes: createdSale.notes || notes || '',
+      totalPriceFormatted:
+        createdSale.totalPriceFormatted ||
+        `Rp ${(Number(finalData?.totalPrice) || 0).toLocaleString('id-ID')}`,
+    };
+
+    showPreorderModal.value = false;
+    showPreorderSuccess.value = true;
+    addToast(successMsg, 'success');
+  } catch (error) {
+    const msg = getErrorMessage(error, 'Gagal mengirim pesanan pre-order');
+    preorderError.value = msg;
+    addToast(msg, 'danger');
+    console.error('Gagal mengirim preorder:', error);
+  } finally {
+    isSubmittingPreorder.value = false;
+  }
+};
+
+// 3. Validasi angka & submit form kontak
 const onlyNumber = (e) => {
-  const cleaned = e.target.value.replace(/\D/g, '')
-  phone.value = cleaned
-  e.target.value = cleaned
-}
+  const cleaned = e.target.value.replace(/\D/g, '').slice(0, 20);
+  phone.value = cleaned;
+  e.target.value = cleaned;
+};
 
-const isMenuOpen = ref(false)
+const handleSubmitContact = async () => {
+  if (isSubmittingContact.value) return;
+
+  const name = contactName.value.trim();
+  const phoneNumber = phone.value.trim();
+  const message = contactMessage.value.trim();
+
+  if (!name || !phoneNumber || !message) {
+    addToast('Mohon isi ini terlebih dahulu', 'danger');
+    return;
+  }
+
+  if (name.length > 100) {
+    addToast('Nama maksimal 100 karakter', 'danger');
+    return;
+  }
+
+  if (!/^\d+$/.test(phoneNumber)) {
+    addToast('Harus kirim angka', 'danger');
+    return;
+  }
+
+  if (phoneNumber.length > 20) {
+    addToast('Nomor telepon maksimal 20 digit', 'danger');
+    return;
+  }
+
+  if (message.length > 1000) {
+    addToast('Pesan maksimal 1000 karakter', 'danger');
+    return;
+  }
+
+  isSubmittingContact.value = true;
+  try {
+    const response = await axios.post(`${API_URL}/landingpage/contacts`, {
+      name,
+      phone: phoneNumber,
+      message,
+    });
+
+    addToast(response.data?.message || 'Pesan berhasil dikirim', 'success');
+    contactName.value = '';
+    phone.value = '';
+    contactMessage.value = '';
+  } catch (error) {
+    addToast(getErrorMessage(error, 'Gagal mengirim pesan'), 'danger');
+    console.error('Gagal mengirim pesan:', error);
+  } finally {
+    isSubmittingContact.value = false;
+  }
+};
+
+// Keyboard & navbar mobile
+const handleKeydown = (e) => {
+  if (e.key === 'Escape') {
+    if (showPreorderSuccess.value) {
+      closePreorderSuccess();
+      return;
+    }
+    if (showPreorderModal.value && !isSubmittingPreorder.value) {
+      closePreorderModal();
+      return;
+    }
+    if (showImage.value) {
+      closeImage();
+    }
+  }
+};
 
 const toggleMenu = () => {
-  isMenuOpen.value = !isMenuOpen.value
-}
+  isMenuOpen.value = !isMenuOpen.value;
+};
 
 const closeMenu = () => {
-  isMenuOpen.value = false
-}
+  isMenuOpen.value = false;
+};
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown);
+  fetchMenus();
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown);
+});
 </script>
 
 <template>
   <div class="page-container">
-    
-    
-
     <header id="home" class="page-header">
       <div class="page-identity">
         <div class="logo">
@@ -159,12 +343,8 @@ const closeMenu = () => {
     </header>
 
     <section class="page-body">
-      
-
       <section class="hero-card">
-
         <div class="hero-content">
-
           <div class="main-text">
             <span class="hero-subtitle">CHEESECUIT · COFFEE</span>
             <h1 class="hero-title">
@@ -188,7 +368,6 @@ const closeMenu = () => {
             <span class="dot">•</span>
             <span>08:00–22:00 WIB</span>
           </div>
-
         </div>
 
         <div class="hero-image-wrapper">
@@ -198,12 +377,10 @@ const closeMenu = () => {
             <p class="badge-title">To your table.</p>
           </div>
         </div>
-
       </section>
 
       <section id="menu" class="menu">
         <div class="header-menu">
-
           <div class="header-text">
             <span class="menu-subtitle">RASA PILIHAN</span>
             <h2 class="menu-title">
@@ -216,23 +393,22 @@ const closeMenu = () => {
           </div>
 
           <div class="category-filters">
-            <button v-for="cat in categories" :key="cat" :class="['filter-btn', { active: activeCategory === cat }]"
-              @click="selectCategory(cat)">
+            <button
+              v-for="cat in categories"
+              :key="cat"
+              type="button"
+              :class="['filter-btn', { active: activeCategory === cat }]"
+              @click="selectCategory(cat)"
+            >
               {{ cat }}
             </button>
           </div>
         </div>
 
-        <div class="body-menu">
-
-        </div>
-      </section>
-
-      <div class="menu">
-        
-
-        <div class="body-menu" @click="handleImageClick">
-          <MenuCard v-for="item in filteredMenuItems"
+        <p v-if="isLoadingMenus" class="menu-empty">Memuat daftar menu...</p>
+        <div v-else-if="menuItems.length > 0" class="body-menu">
+          <MenuCard
+            v-for="item in menuItems"
             :key="item.id"
             :id="item.id"
             :category="item.category"
@@ -241,16 +417,16 @@ const closeMenu = () => {
             :description="item.description"
             :image="item.image"
             @order="handleOrder"
-            @show-preview="openImage" />
+            @show-preview="openImage"
+          />
         </div>
-      </div>
+        <p v-else class="menu-empty">Belum ada menu tersedia.</p>
+      </section>
     </section>
 
-   <section id="contact" class="page-footer">
-
+    <section id="contact" class="page-footer">
       <div class="complain">
-
-        <div class="complain-wrapper">          
+        <div class="complain-wrapper">
           <div class="complain-info">
             <span class="complain-subtitle">HUBUNGI KAMI</span>
             <h1 class="complain-title">
@@ -261,9 +437,9 @@ const closeMenu = () => {
             <p class="complain-description">
               Punya pertanyaan seputar varian rasa, pesanan khusus acara, atau kerjasama? Kirimkan pesanmu di sini, kami siap membantu!
             </p>
-            
+
             <hr class="complain-divider" />
-            
+
             <div class="complain-details">
               <div class="detail-box">
                 <strong>Visit</strong>
@@ -276,38 +452,55 @@ const closeMenu = () => {
             </div>
           </div>
 
-          <div class="complain-form">
+          <form class="complain-form" @submit.prevent="handleSubmitContact">
             <div class="form-row">
               <div class="form-group">
                 <label>Nama Lengkap</label>
-                <input type="text" placeholder="Jane Smith" />
+                <input
+                  v-model="contactName"
+                  type="text"
+                  maxlength="100"
+                  placeholder="Jane Smith"
+                  :disabled="isSubmittingContact"
+                />
               </div>
 
               <div class="form-group">
                 <label>Nomor Telepon / WhatsApp</label>
-                  <input
-                    v-model="phone"
-                    type="text"
-                    inputmode="numeric"
-                    placeholder="(503) 555-0123"
-                    @input="onlyNumber"
-                  />
+                <input
+                  v-model="phone"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="20"
+                  placeholder="081234567890"
+                  :disabled="isSubmittingContact"
+                  @input="onlyNumber"
+                />
               </div>
             </div>
-            
+
             <div class="form-group">
               <label>Pesan Anda</label>
-              <textarea placeholder="Tell us how we can help..."></textarea>
+              <textarea
+                v-model="contactMessage"
+                maxlength="1000"
+                placeholder="Tell us how we can help..."
+                :disabled="isSubmittingContact"
+              ></textarea>
             </div>
-            
-            <button class="complain-btn">
-              Send message <span>&rarr;</span>
-            </button>
-          </div>
 
+            <button
+              type="submit"
+              class="complain-btn"
+              :disabled="isSubmittingContact"
+            >
+              <template v-if="isSubmittingContact">Mengirim...</template>
+              <template v-else>Send message <span>&rarr;</span></template>
+            </button>
+          </form>
         </div>
       </div>
-      
+
       <div class="company-tag">
         <div class="company-tag-wrapper">
           <div class="tag-logo">
@@ -318,41 +511,110 @@ const closeMenu = () => {
             Seasonal food. Thoughtful people. Good evenings.
           </div>
           <div class="tag-copyright">
-            © 2025 Sleepy Ruben
+            © 2027 Sleepy Ruben
           </div>
         </div>
       </div>
-      
     </section>
-<DetailPreorder 
+
+    <DetailPreorder
       :show="showPreorderModal"
       :orderData="selectedPreorderData"
-      @close="showPreorderModal = false"
+      :submitting="isSubmittingPreorder"
+      :server-error="preorderError"
+      @close="closePreorderModal"
       @confirm="handleConfirmOrder"
     />
-    <ChatBoox />
 
+    <div
+      v-if="showPreorderSuccess && preorderSuccessData"
+      class="success-overlay"
+      @click.self="closePreorderSuccess"
+    >
+      <div
+        class="success-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="preorder-success-title"
+      >
+        <div class="success-icon" aria-hidden="true">&#10003;</div>
+        <span class="success-subtitle">PRE-ORDER DITERIMA</span>
+        <h2 id="preorder-success-title" class="success-title">Pesanan Berhasil!</h2>
+        <p class="success-desc">
+          {{ preorderSuccessData.message }}. Tim Sleepy Ruben akan segera menghubungi kamu lewat WhatsApp untuk konfirmasi.
+        </p>
+
+        <div class="success-card">
+          <div class="success-row">
+            <span>Kode Pesanan</span>
+            <strong class="success-code">{{ preorderSuccessData.code }}</strong>
+          </div>
+          <div class="success-row">
+            <span>Menu</span>
+            <strong class="success-value">
+              {{ preorderSuccessData.title }} (x{{ preorderSuccessData.quantity }})
+            </strong>
+          </div>
+          <div class="success-row">
+            <span>Atas Nama</span>
+            <strong class="success-value">{{ preorderSuccessData.customerName }}</strong>
+          </div>
+          <div class="success-row">
+            <span>WhatsApp</span>
+            <strong class="success-value">{{ preorderSuccessData.customerPhone }}</strong>
+          </div>
+          <div v-if="preorderSuccessData.notes" class="success-row">
+            <span>Catatan</span>
+            <strong class="success-value">{{ preorderSuccessData.notes }}</strong>
+          </div>
+          <hr class="success-divider" />
+          <div class="success-row success-total">
+            <span>Total Estimasi</span>
+            <strong>{{ preorderSuccessData.totalPriceFormatted }}</strong>
+          </div>
+        </div>
+
+        <button type="button" class="success-btn" @click="closePreorderSuccess">
+          Selesai
+        </button>
+      </div>
+    </div>
+
+    <div v-if="showImage" class="image-overlay" @click.self="closeImage">
+      <div class="image-modal">
+        <button
+          type="button"
+          class="image-close"
+          aria-label="Tutup gambar"
+          @click="closeImage"
+        >
+          &times;
+        </button>
+        <img :src="selectedImageUrl" alt="Preview menu" />
+      </div>
+    </div>
+
+    <ChatBoox />
   </div>
 </template>
 
 <style scoped>
-
-.page-identity{
+.page-identity {
   display: flex;
   justify-content: space-between;
   align-items: center;
   width: 100%;
 }
+
 .page-footer {
   display: flex;
   margin-bottom: -80px;
   margin-top: 60px;
   flex-direction: column;
- 
 }
 
 .complain {
-  background-color: #E8AD5B;
+  background-color: #e8ad5b;
   display: flex;
   justify-content: center;
   padding: 80px 40px;
@@ -368,11 +630,11 @@ const closeMenu = () => {
 
 .complain-info {
   max-width: 450px;
-  color: #17201D;
+  color: #17201d;
 }
 
 .complain-subtitle {
-  font-family: DM sans;
+  font-family: 'DM Sans', sans-serif;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 2px;
@@ -380,18 +642,16 @@ const closeMenu = () => {
 }
 
 .complain-title {
-  font-family: Newsreader;
+  font-family: 'Newsreader', serif;
   font-size: 56px;
   letter-spacing: -1px;
-
   line-height: 1.1;
   font-weight: 400;
   margin: 16px 0;
-
 }
 
 .complain-description {
-  font-family: DM Sans;
+  font-family: 'DM Sans', sans-serif;
   font-size: 14px;
   line-height: 1.6;
   margin-bottom: 40px;
@@ -410,13 +670,13 @@ const closeMenu = () => {
 }
 
 .detail-box strong {
-  font-family: DM Sans;
+  font-family: 'DM Sans', sans-serif;
   font-size: 13px;
   margin-bottom: 8px;
 }
 
 .detail-box p {
-  font-family: DM Sans;
+  font-family: 'DM Sans', sans-serif;
   font-size: 13px;
   color: rgba(23, 32, 29, 0.8);
   margin: 0;
@@ -425,7 +685,7 @@ const closeMenu = () => {
 
 .complain-form {
   flex: 1;
-  background-color: #F8F6F3;
+  background-color: #f8f6f3;
   padding: 40px;
   border-radius: 24px;
   max-width: 500px;
@@ -448,21 +708,21 @@ const closeMenu = () => {
   font-size: 11px;
   font-weight: 700;
   margin-bottom: 8px;
-  color: #17201D;
+  color: #17201d;
 }
 
 .form-group input,
 .form-group textarea {
   padding: 14px 16px;
-  border: 1px solid #EBEBEB;
+  border: 1px solid #ebebeb;
   border-radius: 8px;
   font-size: 13px;
-  background-color: #FFFFFF;
+  background-color: #ffffff;
 }
 
 .form-group input:focus,
 .form-group textarea:focus {
-  border-color: #E8AD5B;
+  border-color: #e8ad5b;
 }
 
 .form-group textarea {
@@ -471,8 +731,8 @@ const closeMenu = () => {
 }
 
 .complain-btn {
-  background-color: #E8AD5B;
-  color: #17201D;
+  background-color: #e8ad5b;
+  color: #17201d;
   border: none;
   border-radius: 999px;
   padding: 10px 24px;
@@ -481,15 +741,21 @@ const closeMenu = () => {
   display: flex;
   align-items: center;
   gap: 8px;
+  cursor: pointer;
 }
 
-.complain-btn:hover {
+.complain-btn:hover:not(:disabled) {
   background-color: #d8a353;
 }
 
+.complain-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .company-tag {
-  font-family: DM Sans;
-  background-color: #17201D;
+  font-family: 'DM Sans', sans-serif;
+  background-color: #17201d;
   display: flex;
   justify-content: center;
   padding: 24px 40px;
@@ -509,12 +775,12 @@ const closeMenu = () => {
   gap: 12px;
   font-weight: 600;
   font-size: 14px;
-  color: #FFFFFF;
+  color: #ffffff;
 }
 
 .tag-icon {
-  background-color: #E8AD5B;
-  color: #17201D;
+  background-color: #e8ad5b;
+  color: #17201d;
   width: 24px;
   height: 24px;
   font-size: 12px;
@@ -523,16 +789,15 @@ const closeMenu = () => {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  
 }
 
 .tag-text,
 .tag-copyright {
   font-size: 11px;
-  color: #717D84;
+  color: #717d84;
 }
+
 .body-menu {
-  
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 24px;
@@ -540,11 +805,19 @@ const closeMenu = () => {
   width: 100%;
 }
 
-.page-container{
+.menu-empty {
+  margin-top: 32px;
+  padding: 32px;
+  text-align: center;
+  border: 1px dashed #e5e7eb;
+  border-radius: 16px;
+  color: #6b7280;
+  font-family: 'DM Sans', sans-serif;
+}
 
+.page-container {
   background-color: #ffffff;
   min-height: 100px;
- 
   box-sizing: border-box;
 }
 
@@ -554,11 +827,11 @@ const closeMenu = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  
   max-width: 1000px;
-  margin: 0 auto ;
+  margin: 0 auto;
   padding: 24px 0;
 }
+
 .menu-toggle {
   display: none;
   flex-direction: column;
@@ -571,6 +844,7 @@ const closeMenu = () => {
   border: none;
   cursor: pointer;
 }
+
 .menu-toggle span {
   display: block;
   width: 100%;
@@ -593,7 +867,7 @@ const closeMenu = () => {
 }
 
 .logo h2 {
-  font-family: DM-sans;
+  font-family: 'DM Sans', sans-serif;
   font-size: 30px;
   color: #1a1a1a;
   font-weight: 700;
@@ -601,7 +875,7 @@ const closeMenu = () => {
 }
 
 .nav-links {
-  font-family: Poppins;
+  font-family: 'Poppins', sans-serif;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -619,29 +893,14 @@ const closeMenu = () => {
   cursor: pointer;
   transition: color 0.25s ease;
 }
-.nav-item::after {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  bottom: 4px;
-  height: 2px;
-  background-color: #d8a353;
-  transform: scaleX(0);
-  transform-origin: center;
-  transition: transform 0.25s ease;
-}
 
 .nav-item:hover,
 .nav-item.active {
   color: #d8a353;
 }
-.nav-item:hover::after,
-.nav-item.active::after {
-  transform: scaleX(1);
-}
 
 .page-body {
-  font-family: Newsreader;
+  font-family: 'Newsreader', serif;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -678,10 +937,10 @@ const closeMenu = () => {
 }
 
 .hero-title {
-  font-family: Newsreader;
+  font-family: 'Newsreader', serif;
   font-size: 52px;
   line-height: 50px;
-  font-weight: 50px;
+  font-weight: 400;
   margin: 20px 0;
 }
 
@@ -691,7 +950,7 @@ const closeMenu = () => {
 }
 
 .hero-description {
-  font-family: Newsreader;
+  font-family: 'Newsreader', serif;
   color: #a0aab0;
   font-size: 15px;
   margin: 0 0 30px 0;
@@ -800,7 +1059,7 @@ const closeMenu = () => {
 }
 
 .menu-description {
-  font-family: Newsreader;
+  font-family: 'Newsreader', serif;
   color: #6b7280;
   font-size: 0.95rem;
   line-height: 1.5;
@@ -815,15 +1074,15 @@ const closeMenu = () => {
 }
 
 .filter-btn {
-  font-family: DM Sans;
+  font-family: 'DM Sans', sans-serif;
   background-color: #ffffff;
   color: #374151;
-   font-size: 10px;
+  font-size: 10px;
   font-weight: 500;
   border: 1px solid #e5e7eb;
   padding: 10px 24px;
   border-radius: 999px;
- 
+  cursor: pointer;
 }
 
 .filter-btn:hover {
@@ -831,15 +1090,194 @@ const closeMenu = () => {
 }
 
 .filter-btn.active {
-  
   background-color: #17201d;
   color: #ffffff;
-  border-color: #17201d;  
+  border-color: #17201d;
 }
-@media screen and (max-width: 768px) {
 
+.image-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.65);
+}
+
+.image-modal {
+  position: relative;
+  max-width: 90vw;
+  max-height: 90vh;
+  padding: 12px;
+  border-radius: 16px;
+  background-color: #ffffff;
+  box-sizing: border-box;
+}
+
+.image-modal img {
+  display: block;
+  max-width: calc(90vw - 24px);
+  max-height: calc(90vh - 24px);
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.image-close {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background-color: #17201d;
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.success-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: rgba(23, 32, 29, 0.72);
+  box-sizing: border-box;
+}
+
+.success-modal {
+  width: 100%;
+  max-width: 440px;
+  padding: 32px 28px;
+  border-radius: 24px;
+  background-color: #f9f6f0;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
+  box-sizing: border-box;
+}
+
+.success-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background-color: #e8ad5b;
+  color: #17201d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.success-subtitle {
+  display: block;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: #d37435;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.success-title {
+  margin: 0 0 10px;
+  font-family: 'Newsreader', serif;
+  font-size: 30px;
+  font-weight: 500;
+  color: #17201d;
+  line-height: 1.15;
+}
+
+.success-desc {
+  margin: 0 0 20px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b7280;
+}
+
+.success-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  margin-bottom: 22px;
+  border-radius: 16px;
+  background-color: #efe9de;
+  font-family: 'DM Sans', sans-serif;
+  text-align: left;
+}
+
+.success-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.success-value {
+  color: #17201d;
+  text-align: right;
+  max-width: 62%;
+  word-break: break-word;
+}
+
+.success-code {
+  color: #d37435;
+  font-family: monospace;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+}
+
+.success-divider {
+  border: none;
+  border-top: 1px solid #dfd8cc;
+  margin: 4px 0;
+}
+
+.success-total {
+  color: #17201d;
+  font-size: 14px;
+}
+
+.success-total strong {
+  font-family: 'Newsreader', serif;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.success-btn {
+  width: 100%;
+  padding: 14px 20px;
+  border: none;
+  border-radius: 999px;
+  background-color: #e8ad5b;
+  color: #17201d;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.success-btn:hover {
+  background-color: #d89a45;
+}
+
+@media screen and (max-width: 768px) {
   .menu-toggle {
     display: flex;
+    position: relative;
+    z-index: 60;
   }
 
   .nav-links {
@@ -848,6 +1286,7 @@ const closeMenu = () => {
     top: 100%;
     left: 0;
     right: 0;
+    z-index: 55;
     flex-direction: column;
     align-items: flex-start;
     background-color: #ffffff;
@@ -867,14 +1306,11 @@ const closeMenu = () => {
     padding: 10px 8px;
     box-sizing: border-box;
   }
+
   .page-header {
     padding: 16px 0;
   }
-.nav-item::after {
-    left: 8px;
-    right: 8px;
-    bottom: 2px;
-  }
+
   .page-identity {
     flex-direction: row;
     justify-content: space-between;
@@ -885,18 +1321,6 @@ const closeMenu = () => {
 
   .logo h2 {
     font-size: clamp(16px, 4.5vw, 20px);
-    white-space: nowrap;
-  }
-
-  .nav-links {
-    flex-wrap: nowrap;
-    gap: 2px;
-    padding: 0;
-  }
-
-  .nav-item {
-    font-size: clamp(13px, 3.6vw, 16px);
-    padding: 6px 8px;
     white-space: nowrap;
   }
 

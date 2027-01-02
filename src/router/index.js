@@ -32,7 +32,7 @@ const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
         {
-            path: '',
+            path: '/landing-page',
             component: LandingPageView,
             name: 'landing-page',
             meta: { public: true },
