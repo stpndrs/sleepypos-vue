@@ -90,7 +90,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                                 route-name="detail-inventories-view"
                                 :param="{ id: row.id }"
                                 variant="primary-solid"
-                                class="detail-icon"
                                 aria-label="Detail Barang"
                             >
                                 <i class="bi bi-eye"></i>
@@ -133,28 +132,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
     margin-top: auto;
     display: flex;
     justify-content: flex-end;
-}
-
-.action-buttons .detail-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    font-size: 16px;
-    border-radius: 10px;
-    color: #ffffff;
-    background-color: #ff6200;
-    text-decoration: none;
-    border: none;
-    padding: 0;
-    transition:
-        background-color 0.2s,
-        opacity 0.2s;
-}
-
-.action-buttons .detail-icon:hover {
-    background-color: #e05200;
 }
 
 .action-buttons {

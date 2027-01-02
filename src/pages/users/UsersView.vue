@@ -141,7 +141,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                             </Button>
                             <Button
                                 :variant="row.isActive ? 'border-danger' : 'border-primary'"
-                                class="toggle-status"
                                 :aria-label="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
                                 :title="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
                                 @click="openStatusConfirm(row)"
@@ -206,12 +205,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
     gap: 5px;
 }
 
-.action-buttons .toggle-status {
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border-radius: 10px;
-}
 
 @media (max-width: 991.98px) {
     .page-body .filters {

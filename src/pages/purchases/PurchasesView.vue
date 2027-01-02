@@ -5,6 +5,7 @@ import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
+import Button from '@/components/Button.vue';
 import { useToast } from '@/composables/useToast.js';
 import { getRole } from '@/lib/auth';
 
@@ -135,15 +136,14 @@ onBeforeUnmount(() => {
                     <template #cell-total="{ row }">{{ formatRupiah(row.total) }}</template>
                     <template #cell-bukti="{ row }">
                         <div class="action-buttons">
-                            <button
+                            <Button
                                 v-if="row.bukti"
-                                type="button"
-                                class="edit-icon proof-btn"
+                                variant="primary-solid"
                                 aria-label="Lihat bukti pembayaran"
                                 @click="openProof(row.bukti)"
                             >
                                 <i class="bi bi-image"></i>
-                            </button>
+                            </Button>
                             <span v-else>-</span>
                         </div>
                     </template>
@@ -154,7 +154,6 @@ onBeforeUnmount(() => {
                                 route-name="edit-purchases-view"
                                 :param="{ id: row.id }"
                                 variant="primary-solid"
-                                class="edit-icon"
                                 aria-label="Edit pembelian"
                             >
                                 <i class="bi bi-pencil"></i>
@@ -163,7 +162,6 @@ onBeforeUnmount(() => {
                                 route-name="detail-purchases-view"
                                 :param="{ id: row.id }"
                                 variant="primary-solid"
-                                class="detail-icon"
                                 aria-label="Detail pembelian"
                             >
                                 <i class="bi bi-eye"></i>
@@ -222,50 +220,6 @@ onBeforeUnmount(() => {
     margin-top: auto;
     display: flex;
     justify-content: flex-end;
-}
-
-.action-buttons .edit-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    font-size: 16px;
-    border-radius: 10px;
-    color: #ffffff;
-    background-color: #ff6200;
-    text-decoration: none;
-    border: none;
-    padding: 0;
-    transition:
-        background-color 0.2s,
-        opacity 0.2s;
-}
-
-.action-buttons .edit-icon:hover {
-    background-color: #e05200;
-}
-
-.action-buttons .detail-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    font-size: 16px;
-    border-radius: 10px;
-    color: #ffffff;
-    background-color: #ff6200;
-    text-decoration: none;
-    border: none;
-    padding: 0;
-    transition:
-        background-color 0.2s,
-        opacity 0.2s;
-}
-
-.action-buttons .detail-icon:hover {
-    background-color: #e05200;
 }
 
 .action-buttons {
