@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 
 const props = defineProps({
   show: {
@@ -9,148 +9,310 @@ const props = defineProps({
   orderData: {
     type: Object,
     default: () => null
+  },
+  submitting: {
+    type: Boolean,
+    default: false
+  },
+  serverError: {
+    type: String,
+    default: ''
   }
 })
 
 const emit = defineEmits(['close', 'confirm'])
 
-// State untuk form
 const quantity = ref(1)
 const customerName = ref('')
 const customerPhone = ref('')
 const notes = ref('')
 
-// Reset form dan set quantity bawaan setiap kali modal dibuka/data berubah
-watch(() => props.orderData, (newData) => {
-  if (newData) {
-    quantity.value = newData.quantity || 1
-    customerName.value = ''
-    customerPhone.value = ''
-    notes.value = ''
-  }
+const errors = reactive({
+  productId: '',
+  quantity: '',
+  name: '',
+  phone: '',
+  notes: ''
 })
 
-// Fungsi pengubah quantity
-const increment = () => quantity.value++
-const decrement = () => {
-  if (quantity.value > 1) quantity.value--
+const clearErrors = () => {
+  errors.productId = ''
+  errors.quantity = ''
+  errors.name = ''
+  errors.phone = ''
+  errors.notes = ''
 }
 
-// Fungsi untuk mengubah string "Rp 45.000" menjadi angka 45000
+watch(
+  () => [props.show, props.orderData],
+  ([isOpen, newData]) => {
+    if (isOpen && newData) {
+      const parsedQty = Number(newData.quantity)
+      quantity.value = Number.isInteger(parsedQty) && parsedQty >= 1 ? parsedQty : 1
+      customerName.value = ''
+      customerPhone.value = ''
+      notes.value = ''
+      clearErrors()
+    }
+  },
+  { immediate: true }
+)
+
+const increment = () => {
+  const current = Number(quantity.value)
+  quantity.value = Number.isInteger(current) && current >= 1 ? current + 1 : 1
+  errors.quantity = ''
+}
+
+const decrement = () => {
+  const current = Number(quantity.value)
+  quantity.value = Number.isInteger(current) && current > 1 ? current - 1 : 1
+  errors.quantity = ''
+}
+
 const basePriceNumeric = computed(() => {
-  if (!props.orderData || !props.orderData.price) return 0
-  // Hapus semua karakter selain angka
-  const numericString = props.orderData.price.replace(/[^0-9]/g, '')
-  return Number(numericString)
+  if (!props.orderData) return 0
+  if (
+    typeof props.orderData.priceNumeric === 'number' &&
+    Number.isFinite(props.orderData.priceNumeric)
+  ) {
+    return props.orderData.priceNumeric
+  }
+  const numericString = String(props.orderData.price ?? '').replace(/[^0-9]/g, '')
+  return Number(numericString) || 0
 })
 
-// Hitung estimasi total (Harga x Quantity)
 const estimatedTotal = computed(() => {
-  return basePriceNumeric.value * quantity.value
+  const qty = Number(quantity.value)
+  return basePriceNumeric.value * (Number.isInteger(qty) && qty >= 1 ? qty : 0)
 })
 
-// Format angka kembali ke format Rupiah
 const formattedTotal = computed(() => {
   return 'Rp ' + estimatedTotal.value.toLocaleString('id-ID')
 })
 
+const resolvedProductId = computed(() => {
+  return String(props.orderData?.productId ?? props.orderData?.id ?? '').trim()
+})
+
+const validateField = (field) => {
+  if (field === 'productId') {
+    errors.productId = resolvedProductId.value ? '' : 'Produk wajib dipilih'
+    return !errors.productId
+  }
+
+  if (field === 'quantity') {
+    const qty = Number(quantity.value)
+    errors.quantity =
+      Number.isInteger(qty) && qty >= 1
+        ? ''
+        : 'Quantity harus berupa angka bulat minimal 1'
+    return !errors.quantity
+  }
+
+  if (field === 'name') {
+    const val = customerName.value.trim()
+    if (!val) {
+      errors.name = 'Mohon isi ini terlebih dahulu'
+    } else if (val.length > 100) {
+      errors.name = 'Nama maksimal 100 karakter'
+    } else {
+      errors.name = ''
+    }
+    return !errors.name
+  }
+
+  if (field === 'phone') {
+    const val = customerPhone.value.trim()
+    if (!val) {
+      errors.phone = 'Mohon isi ini terlebih dahulu'
+    } else if (!/^\d+$/.test(val)) {
+      errors.phone = 'Harus kirim angka'
+    } else if (val.length > 20) {
+      errors.phone = 'Nomor telepon maksimal 20 digit'
+    } else {
+      errors.phone = ''
+    }
+    return !errors.phone
+  }
+
+  if (field === 'notes') {
+    const val = notes.value.trim()
+    errors.notes = val.length > 500 ? 'Catatan maksimal 500 karakter' : ''
+    return !errors.notes
+  }
+
+  return true
+}
+
+const validateAll = () => {
+  const isProductValid = validateField('productId')
+  const isQtyValid = validateField('quantity')
+  const isNameValid = validateField('name')
+  const isPhoneValid = validateField('phone')
+  const isNotesValid = validateField('notes')
+
+  return isProductValid && isQtyValid && isNameValid && isPhoneValid && isNotesValid
+}
+
+const handleClose = () => {
+  if (props.submitting) return
+  emit('close')
+}
+
 const handleSubmit = () => {
-  // Gabungkan data pesanan dengan data pelanggan
-  const finalOrder = {
+  if (props.submitting) return
+  if (!validateAll()) return
+
+  const trimmedNotes = notes.value.trim()
+
+  emit('confirm', {
     ...props.orderData,
-    quantity: quantity.value,
+    id: resolvedProductId.value,
+    productId: resolvedProductId.value,
+    quantity: Number(quantity.value),
     totalPrice: estimatedTotal.value,
     customerInfo: {
-      name: customerName.value,
-      phone: customerPhone.value,
-      notes: notes.value
+      name: customerName.value.trim(),
+      phone: customerPhone.value.trim(),
+      ...(trimmedNotes ? { notes: trimmedNotes } : {})
     }
-  }
-  emit('confirm', finalOrder)
+  })
 }
 </script>
 
 <template>
-  <!-- Modal Overlay -->
-  <div v-if="show" class="modal-overlay" @click.self="emit('close')">
+  <div v-if="show" class="modal-overlay" @click.self="handleClose">
     <div class="modal-container">
-      
-      <!-- Header -->
       <div class="modal-header">
         <div class="header-text">
           <span class="subtitle">ALMOST YOURS</span>
           <h2 class="title">Detail Pre-Order</h2>
         </div>
-        <button class="close-btn" @click="emit('close')">&times;</button>
+        <button type="button" class="close-btn" :disabled="submitting" @click="handleClose">
+          &times;
+        </button>
       </div>
 
       <hr class="divider" />
 
-      <!-- Body / Scrollable Content -->
-      <div class="modal-body" v-if="orderData">
-        
-        <!-- Selected Dish Card -->
-        <div class="dish-card">
-          <div class="dish-img-wrapper">
-            <img v-if="orderData.image" :src="orderData.image" :alt="orderData.title" class="dish-img" />
-            <div v-else class="dish-placeholder"></div>
-          </div>
-          <div class="dish-info">
-            <span class="dish-subtitle">SELECTED DISH</span>
-            <h3 class="dish-title">{{ orderData.title }}</h3>
-            <p class="dish-price">{{ orderData.price }}</p>
-          </div>
-        </div>
-
-        <!-- Quantity & Total Calculator -->
-        <div class="calculator-card">
-          <div class="calc-left">
-            <span class="calc-label">QUANTITY</span>
-            <div class="qty-control">
-              <button class="qty-btn" @click="decrement" :disabled="quantity <= 1">-</button>
-              <span class="qty-value">{{ quantity }}</span>
-              <button class="qty-btn" @click="increment">+</button>
+      <form class="modal-form" novalidate @submit.prevent="handleSubmit">
+        <div class="modal-body" v-if="orderData">
+          <div class="dish-card">
+            <div class="dish-img-wrapper">
+              <img
+                v-if="orderData.image"
+                :src="orderData.image"
+                :alt="orderData.title"
+                class="dish-img"
+              />
+              <div v-else class="dish-placeholder"></div>
+            </div>
+            <div class="dish-info">
+              <span class="dish-subtitle">SELECTED DISH</span>
+              <h3 class="dish-title">{{ orderData.title }}</h3>
+              <p class="dish-price">{{ orderData.price }}</p>
             </div>
           </div>
-          <div class="calc-right">
-            <span class="calc-label text-right">ESTIMATED TOTAL</span>
-            <h2 class="total-price">{{ formattedTotal }}</h2>
-          </div>
-        </div>
 
-        <!-- Form Inputs -->
-        <div class="form-section">
-          <div class="form-row">
+          <span v-if="errors.productId" class="error-text">{{ errors.productId }}</span>
+
+          <div class="calculator-card">
+            <div class="calc-left">
+              <span class="calc-label">QUANTITY</span>
+              <div class="qty-control">
+                <button
+                  type="button"
+                  class="qty-btn"
+                  :disabled="quantity <= 1 || submitting"
+                  @click="decrement"
+                >
+                  -
+                </button>
+                <span class="qty-value">{{ quantity }}</span>
+                <button type="button" class="qty-btn" :disabled="submitting" @click="increment">
+                  +
+                </button>
+              </div>
+              <span v-if="errors.quantity" class="error-text">{{ errors.quantity }}</span>
+            </div>
+            <div class="calc-right">
+              <span class="calc-label text-right">ESTIMATED TOTAL</span>
+              <h2 class="total-price">{{ formattedTotal }}</h2>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="preorder-name">Nama Lengkap</label>
+                <input
+                  id="preorder-name"
+                  v-model="customerName"
+                  type="text"
+                  maxlength="100"
+                  placeholder="Tuliskan nama Anda..."
+                  :class="{ 'input-error': errors.name }"
+                  :disabled="submitting"
+                  @input="validateField('name')"
+                />
+                <span v-if="errors.name" class="error-text">{{ errors.name }}</span>
+              </div>
+
+              <div class="form-group">
+                <label for="preorder-phone">Nomor WhatsApp / Telepon</label>
+                <input
+                  id="preorder-phone"
+                  v-model="customerPhone"
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="20"
+                  placeholder="Contoh: 081234567890"
+                  :class="{ 'input-error': errors.phone }"
+                  :disabled="submitting"
+                  @input="validateField('phone')"
+                />
+                <span v-if="errors.phone" class="error-text">{{ errors.phone }}</span>
+              </div>
+            </div>
+
             <div class="form-group">
-              <label>Nama Lengkap</label>
-              <input type="text" v-model="customerName" placeholder="Tuliskan nama Anda..." />
-            </div>
-            <div class="form-group">
-              <label>Nomor WhatsApp / Telepon</label>
-              <input type="text" v-model="customerPhone" placeholder="Contoh: 081234567890" />
+              <div class="label-row">
+                <label for="preorder-notes">Catatan Tambahan (Opsional)</label>
+                <span class="char-count">{{ notes.length }}/500</span>
+              </div>
+              <textarea
+                id="preorder-notes"
+                v-model="notes"
+                maxlength="500"
+                placeholder="Contoh: Less sugar / Tanpa es / Catatan pengiriman"
+                :class="{ 'input-error': errors.notes }"
+                :disabled="submitting"
+                @input="validateField('notes')"
+              ></textarea>
+              <span v-if="errors.notes" class="error-text">{{ errors.notes }}</span>
             </div>
           </div>
-          <div class="form-group">
-            <label>Catatan Tambahan (Opsional)</label>
-            <textarea v-model="notes" placeholder="Contoh: Less sugar / Tanpa es / Catatan pengiriman"></textarea>
+
+          <div v-if="serverError" class="server-error" role="alert">
+            {{ serverError }}
           </div>
         </div>
 
-      </div>
-
-      <!-- Footer / Submit Button -->
-      <div class="modal-footer">
-        <button class="submit-btn" @click="handleSubmit" :disabled="!customerName || !customerPhone">
-          Kirim Pesanan Pre-Order <span class="dot-separator">•</span> {{ formattedTotal }}
-        </button>
-      </div>
-
+        <div class="modal-footer">
+          <button type="submit" class="submit-btn" :disabled="submitting">
+            <template v-if="submitting">Mengirim pesanan...</template>
+            <template v-else>
+              Kirim Pesanan Pre-Order <span class="dot-separator">•</span> {{ formattedTotal }}
+            </template>
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Typografy Serif khusus untuk judul besar (meniru desain) */
 @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap');
 
 .modal-overlay {
@@ -159,7 +321,7 @@ const handleSubmit = () => {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background-color: rgba(30, 30, 30, 0.7); /* Sesuai backdrop gelap di gambar */
+  background-color: rgba(30, 30, 30, 0.7);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -169,7 +331,7 @@ const handleSubmit = () => {
 }
 
 .modal-container {
-  background-color: #F9F6F0; /* Warna cream background modal */
+  background-color: #F9F6F0;
   width: 100%;
   max-width: 550px;
   border-radius: 24px;
@@ -180,7 +342,14 @@ const handleSubmit = () => {
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
 }
 
-/* HEADER */
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -191,7 +360,7 @@ const handleSubmit = () => {
 .subtitle {
   font-size: 10px;
   font-weight: 700;
-  color: #D37435; /* Orange kecoklatan */
+  color: #D37435;
   letter-spacing: 1.5px;
   text-transform: uppercase;
   display: block;
@@ -222,8 +391,13 @@ const handleSubmit = () => {
   transition: all 0.2s;
 }
 
-.close-btn:hover {
+.close-btn:hover:not(:disabled) {
   background-color: #EAE5DD;
+}
+
+.close-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .divider {
@@ -232,7 +406,6 @@ const handleSubmit = () => {
   margin: 0;
 }
 
-/* BODY SCROLL */
 .modal-body {
   padding: 24px 30px;
   overflow-y: auto;
@@ -299,7 +472,6 @@ const handleSubmit = () => {
   margin: 0;
 }
 
-/* CALCULATOR CARD */
 .calculator-card {
   border: 1px solid #EAE5DD;
   border-radius: 16px;
@@ -346,6 +518,7 @@ const handleSubmit = () => {
 
 .qty-btn:disabled {
   color: #CFCFCF;
+  cursor: not-allowed;
 }
 
 .qty-value {
@@ -362,7 +535,6 @@ const handleSubmit = () => {
   margin: 0;
 }
 
-/* FORM SECTION */
 .form-section {
   display: flex;
   flex-direction: column;
@@ -381,6 +553,13 @@ const handleSubmit = () => {
   flex-direction: column;
 }
 
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
 .form-group label {
   font-size: 11px;
   font-weight: 700;
@@ -388,8 +567,19 @@ const handleSubmit = () => {
   margin-bottom: 8px;
 }
 
+.label-row label {
+  margin-bottom: 0;
+}
+
+.char-count {
+  font-size: 11px;
+  color: #717D84;
+}
+
 .form-group input,
 .form-group textarea {
+  width: 100%;
+  box-sizing: border-box;
   background-color: #FFFFFF;
   border: 1px solid #EAE5DD;
   border-radius: 12px;
@@ -411,9 +601,32 @@ const handleSubmit = () => {
   border-color: #D37435;
 }
 
+.form-group input.input-error,
+.form-group textarea.input-error {
+  border-color: #C0392B;
+  background-color: #FFF8F7;
+}
+
 .form-group textarea {
   resize: vertical;
   min-height: 80px;
+}
+
+.error-text {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #C0392B;
+}
+
+.server-error {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: #FDEDEC;
+  border: 1px solid #F5C6CB;
+  color: #922B21;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 /* FOOTER */
@@ -452,7 +665,6 @@ const handleSubmit = () => {
   font-size: 16px;
 }
 
-/* Responsiveness for mobile */
 @media (max-width: 600px) {
   .form-row {
     flex-direction: column;
