@@ -1,5 +1,5 @@
 <script>
-import VueApexCharts from 'vue3-apexcharts'
+import VueApexCharts from 'vue3-apexcharts';
 
 export default {
   name: 'ChartComponent',
@@ -13,44 +13,62 @@ export default {
     },
     series: {
       type: Array,
-      default: () => [
-        {
-          name: 'Sales',
-          data: [20, 50, 60, 70],
-        },
-      ],
+      default: () => [],
     },
     categories: {
       type: Array,
-      default: () => [
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-      ],
+      default: () => [],
+    },
+    color: {
+      type: String,
+      default: '#ff6200',
     },
   },
   computed: {
     chartOptions() {
+      const formatRupiah = (value) =>
+        `Rp${Number(value ?? 0).toLocaleString('id-ID')}`;
+
       return {
         chart: {
-          height: 350,
+          height: 300,
           type: this.type,
+          fontFamily: 'Poppins, sans-serif',
+          toolbar: {
+            show: false,
+          },
           zoom: {
             enabled: false,
           },
         },
+        colors: [this.color],
         dataLabels: {
           enabled: false,
         },
         stroke: {
           curve: 'straight',
+          width: 2,
         },
         xaxis: {
           categories: this.categories,
         },
-      }
+        yaxis: {
+          labels: {
+            formatter: formatRupiah,
+          },
+        },
+        tooltip: {
+          y: {
+            formatter: formatRupiah,
+          },
+        },
+        noData: {
+          text: 'Belum ada data',
+        },
+      };
     },
   },
-}
+};
 </script>
 
 <template>
