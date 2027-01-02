@@ -1,9 +1,10 @@
 <script setup>
-import { computed } from 'vue';
-import Button from '@/components/Button.vue'
+import { computed, ref, watch } from 'vue';
+import Button from '@/components/Button.vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import { useRouter } from 'vue-router';
 
-const router = useRouter()
+const router = useRouter();
 
 const props = defineProps({
     transaction: {
@@ -18,6 +19,8 @@ const props = defineProps({
 
 const emit = defineEmits(['detail', 'cancel']);
 
+const showCancelConfirm = ref(false);
+
 const statusClass = computed(() => {
     switch (props.transaction.status?.toLowerCase()) {
         case 'paid':
@@ -28,6 +31,16 @@ const statusClass = computed(() => {
             return 'status-cancel';
         default:
             return 'status-draft';
+    }
+});
+
+const handleConfirmCancel = () => {
+    emit('cancel', props.transaction);
+};
+
+watch(() => props.isCanceling, (newVal, oldVal) => {
+    if (oldVal === true && newVal === false) {
+        showCancelConfirm.value = false;
     }
 });
 </script>
@@ -72,10 +85,14 @@ const statusClass = computed(() => {
             </div>
 
             <Button v-if="transaction.status?.toLowerCase() === 'draft'" variant="border-danger" :disabled="isCanceling"
-                @click="emit('cancel', transaction)">
+                @click="showCancelConfirm = true">
                 {{ isCanceling ? 'Membatalkan...' : 'Batalkan transaksi' }}
             </Button>
         </div>
+
+        <ConfirmModal v-model="showCancelConfirm" title="Batalkan Transaksi?"
+            :message="`Apakah Anda yakin ingin membatalkan transaksi ${transaction.code}?`" confirm-text="Ya, Batalkan"
+            cancel-text="Kembali" confirm-variant="danger" :loading="isCanceling" @confirm="handleConfirmCancel" />
     </div>
 </template>
 

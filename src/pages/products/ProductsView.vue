@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, watch } from 'vue';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
@@ -7,6 +7,7 @@ import Link from '@/components/Link.vue';
 import { useRouter } from 'vue-router';
 import Button from '@/components/Button.vue';
 import SelectInput from '@/components/SelectInput.vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import axios from 'axios';
 import { useToast } from '@/composables/useToast';
 import { getRole } from '@/lib/auth';
@@ -15,8 +16,8 @@ const isOwner = getRole() === 'owner';
 function formatRupiah(value) {
     return 'Rp' + new Intl.NumberFormat('id-ID').format(value ?? 0);
 }
-const { addToast } = useToast()
-const router = useRouter()
+const { addToast } = useToast();
+const router = useRouter();
 const searchQuery = ref('');
 const currentPage = ref(1);
 const perPage = ref(10);
@@ -26,6 +27,10 @@ const categoryOptions = ['makanan', 'minuman', 'paket'];
 const products = ref([]);
 const totalItems = ref(0);
 const totalPages = ref(1);
+
+const showStatusConfirm = ref(false);
+const selectedProduct = ref(null);
+const isTogglingStatus = ref(false);
 
 async function fetchData() {
     const params = {
@@ -86,24 +91,32 @@ function closeImage() {
     imageUrl.value = null;
 }
 
-async function toggleStatus(id, isActive) {
-    await axios.patch(`${import.meta.env.VITE_APP_API_URL}/products/${id}/status`, {
-        isActive: isActive,
-    })
-        .then((a) => {
-            fetchData()
-            addToast(a.data.message, 'success')
-        })
-        .catch(e => {
-            if (e.status === 400) {
-                errors.value = e.response.data.errors
-            }
-            addToast(e.response.data.message, 'danger')
-            console.error(e.response)
-        })
+function openStatusConfirm(row) {
+    selectedProduct.value = row;
+    showStatusConfirm.value = true;
 }
 
-watch([currentPage, perPage], fetchData, { immediate: true });
+async function confirmToggleStatus() {
+    if (!selectedProduct.value) return;
+
+    isTogglingStatus.value = true;
+    try {
+        const a = await axios.patch(
+            `${import.meta.env.VITE_APP_API_URL}/products/${selectedProduct.value.id}/status`,
+            {
+                isActive: !selectedProduct.value.isActive,
+            }
+        );
+        await fetchData();
+        addToast(a.data.message, 'success');
+        showStatusConfirm.value = false;
+    } catch (e) {
+        addToast(e.response?.data?.message || 'Gagal mengubah status produk', 'danger');
+        console.error(e.response);
+    } finally {
+        isTogglingStatus.value = false;
+    }
+}
 </script>
 
 <template>
@@ -158,7 +171,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                                 <i class="bi bi-pencil"></i>
                             </Button>
                             <Button :variant="row.isActive ? 'primary-solid' : 'border-danger'"
-                                @click="toggleStatus(row.id, !row.isActive)">
+                                @click="openStatusConfirm(row)">
                                 <i class="bi bi-power"></i>
                             </Button>
                         </div>
@@ -172,6 +185,7 @@ watch([currentPage, perPage], fetchData, { immediate: true });
             </div>
         </section>
 
+        <!-- Modal Preview Gambar -->
         <Teleport to="body">
             <div v-if="imageUrl" class="image-overlay" @click.self="closeImage">
                 <div class="image-modal">
@@ -182,6 +196,13 @@ watch([currentPage, perPage], fetchData, { immediate: true });
                 </div>
             </div>
         </Teleport>
+
+        <ConfirmModal v-model="showStatusConfirm"
+            :title="selectedProduct?.isActive ? 'Nonaktifkan Produk?' : 'Aktifkan Produk?'"
+            :message="`Apakah Anda yakin ingin ${selectedProduct?.isActive ? 'menonaktifkan' : 'mengaktifkan'} produk ${selectedProduct?.name || ''}?`"
+            :confirm-text="selectedProduct?.isActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan'" cancel-text="Batal"
+            :confirm-variant="selectedProduct?.isActive ? 'danger' : 'primary-solid'" :loading="isTogglingStatus"
+            @confirm="confirmToggleStatus" />
     </div>
 </template>
 

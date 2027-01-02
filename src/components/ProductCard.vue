@@ -86,16 +86,6 @@ const productImageUrl = computed(() => {
     object-fit: contain;
 }
 
-.image-placeholder {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    color: #B0B0B0;
-    font-size: 12px;
-}
-
 .image-placeholder i {
     font-size: 28px;
 }
