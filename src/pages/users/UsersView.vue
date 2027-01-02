@@ -6,6 +6,7 @@ import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
 import Button from '@/components/Button.vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import router from '@/router';
 import { useToast } from '@/composables/useToast.js';
 
@@ -71,19 +72,31 @@ watch(searchQuery, () => {
 });
 watch([currentPage, perPage], fetchData, { immediate: true });
 
-async function toggleStatus(row) {
-    const action = row.isActive ? 'Nonaktifkan' : 'Aktifkan';
-    if (!confirm(`${action} pengguna ${row.nama}?`)) return;
+const showStatusConfirm = ref(false);
+const selectedUser = ref(null);
+const isTogglingStatus = ref(false);
 
+function openStatusConfirm(row) {
+    selectedUser.value = row;
+    showStatusConfirm.value = true;
+}
+
+async function confirmToggleStatus() {
+    if (!selectedUser.value) return;
+
+    isTogglingStatus.value = true;
     try {
         const response = await axios.patch(
-            `${import.meta.env.VITE_APP_API_URL}/users/${row.id}`,
-            { isActive: !row.isActive },
+            `${import.meta.env.VITE_APP_API_URL}/users/${selectedUser.value.id}`,
+            { isActive: !selectedUser.value.isActive },
         );
-        addToast(response.data.message || 'Status pengguna berhasil diperbarui', 'success');
         await fetchData();
+        addToast(response.data.message || 'Status pengguna berhasil diperbarui', 'success');
+        showStatusConfirm.value = false;
     } catch (error) {
         addToast(error.response?.data?.message || 'Gagal memperbarui status pengguna', 'danger');
+    } finally {
+        isTogglingStatus.value = false;
     }
 }
 
@@ -131,7 +144,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                                 class="toggle-status"
                                 :aria-label="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
                                 :title="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
-                                @click="toggleStatus(row)"
+                                @click="openStatusConfirm(row)"
                             >
                                 <i class="bi bi-power"></i>
                             </Button>
@@ -149,6 +162,17 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 />
             </div>
         </section>
+
+        <ConfirmModal
+            v-model="showStatusConfirm"
+            :title="selectedUser?.isActive ? 'Nonaktifkan Pengguna?' : 'Aktifkan Pengguna?'"
+            :message="`Apakah Anda yakin ingin ${selectedUser?.isActive ? 'menonaktifkan' : 'mengaktifkan'} pengguna ${selectedUser?.nama || ''}?`"
+            :confirm-text="selectedUser?.isActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan'"
+            cancel-text="Batal"
+            :confirm-variant="selectedUser?.isActive ? 'danger' : 'primary-solid'"
+            :loading="isTogglingStatus"
+            @confirm="confirmToggleStatus"
+        />
     </div>
 </template>
 
