@@ -50,6 +50,7 @@ async function fetchData() {
             email: item.email,
             phone: item.phone || '-',
             role: roleLabel(item.role),
+            isActive: item.isActive,
         }));
         totalItems.value = result.meta?.total ?? 0;
     } catch (error) {
@@ -70,15 +71,19 @@ watch(searchQuery, () => {
 });
 watch([currentPage, perPage], fetchData, { immediate: true });
 
-async function confirmDelete(row) {
-    if (!confirm(`Hapus pengguna ${row.nama}?`)) return;
+async function toggleStatus(row) {
+    const action = row.isActive ? 'Nonaktifkan' : 'Aktifkan';
+    if (!confirm(`${action} pengguna ${row.nama}?`)) return;
 
     try {
-        const response = await axios.delete(`${import.meta.env.VITE_APP_API_URL}/users/${row.id}`);
-        addToast(response.data.message || 'Pengguna berhasil dihapus', 'success');
+        const response = await axios.patch(
+            `${import.meta.env.VITE_APP_API_URL}/users/${row.id}`,
+            { isActive: !row.isActive },
+        );
+        addToast(response.data.message || 'Status pengguna berhasil diperbarui', 'success');
         await fetchData();
     } catch (error) {
-        addToast(error.response?.data?.message || 'Gagal menghapus pengguna', 'danger');
+        addToast(error.response?.data?.message || 'Gagal memperbarui status pengguna', 'danger');
     }
 }
 
@@ -122,11 +127,13 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                                 <i class="bi bi-pencil"></i>
                             </Button>
                             <Button
-                                variant="border-danger"
-                                aria-label="Hapus pengguna"
-                                @click="confirmDelete(row)"
+                                :variant="row.isActive ? 'border-danger' : 'border-primary'"
+                                class="toggle-status"
+                                :aria-label="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
+                                :title="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
+                                @click="toggleStatus(row)"
                             >
-                                <i class="bi bi-trash"></i>
+                                <i class="bi bi-power"></i>
                             </Button>
                         </div>
                     </template>
@@ -173,6 +180,13 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
     align-items: center;
     justify-content: center;
     gap: 5px;
+}
+
+.action-buttons .toggle-status {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
 }
 
 @media (max-width: 991.98px) {

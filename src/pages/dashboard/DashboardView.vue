@@ -154,6 +154,14 @@ const filteredTransactions = computed(() => {
   min-height: 100px;
   box-sizing: border-box;
 }
+.header-body,
+.page-body,
+.chart-card,
+.table-grid,
+.table-section {
+  box-sizing: border-box;
+  min-width: 0;
+}
 
 .page-body {
   display: flex;
