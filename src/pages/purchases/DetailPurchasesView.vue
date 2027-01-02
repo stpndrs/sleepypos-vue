@@ -1,7 +1,8 @@
 <script setup>
 import BackLink from '@/components/BackLink.vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ObjectTable from '@/components/Table.vue';
+import ImagePreview from '@/components/ImagePreview.vue';
 import { useRoute } from 'vue-router';
 import axios from 'axios';
 import { useToast } from '@/composables/useToast.js';
@@ -83,17 +84,6 @@ async function loadPurchase(id) {
 function openProof(url) {
     proofUrl.value = url;
 }
-
-function closeProof() {
-    proofUrl.value = null;
-}
-
-function onKeydown(event) {
-    if (event.key === 'Escape') closeProof();
-}
-
-onMounted(() => document.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown));
 
 watch(() => route.params.id, loadPurchase, { immediate: true });
 </script>
@@ -196,14 +186,7 @@ watch(() => route.params.id, loadPurchase, { immediate: true });
             </p>
         </section>
 
-        <div v-if="proofUrl" class="proof-overlay" @click.self="closeProof">
-            <div class="proof-modal">
-                <button type="button" class="proof-close" aria-label="Tutup" @click="closeProof">
-                    &times;
-                </button>
-                <img :src="proofUrl" alt="Gambar" />
-            </div>
-        </div>
+        <ImagePreview v-model="proofUrl" alt="Gambar" />
     </div>
 </template>
 
@@ -398,54 +381,6 @@ strong {
 }
 
 .proof-btn:hover {
-    background-color: #e05200;
-}
-
-.proof-overlay {
-    position: fixed;
-    inset: 0;
-    background-color: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-}
-
-.proof-modal {
-    position: relative;
-    box-sizing: border-box;
-    background-color: #ffffff;
-    border-radius: 12px;
-    padding: 16px;
-    max-width: 90vw;
-    max-height: 90vh;
-}
-
-.proof-modal img {
-    display: block;
-    max-width: calc(90vw - 32px);
-    max-height: calc(90vh - 32px);
-    object-fit: contain;
-    border-radius: 8px;
-}
-
-.proof-close {
-    position: absolute;
-    top: -12px;
-    right: -12px;
-    width: 32px;
-    height: 32px;
-    border: none;
-    border-radius: 50%;
-    background-color: #ff6200;
-    color: #ffffff;
-    font-size: 20px;
-    line-height: 1;
-    cursor: pointer;
-    transition: background-color 0.2s;
-}
-
-.proof-close:hover {
     background-color: #e05200;
 }
 

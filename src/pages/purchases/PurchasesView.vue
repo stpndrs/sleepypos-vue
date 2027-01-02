@@ -1,11 +1,12 @@
 <script setup>
-import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 import SearchInput from '@/components/SearchInput.vue';
 import ObjectTable from '@/components/Table.vue';
 import Pagination from '@/components/Pagination.vue';
 import Link from '@/components/Link.vue';
 import Button from '@/components/Button.vue';
+import ImagePreview from '@/components/ImagePreview.vue';
 import { useToast } from '@/composables/useToast.js';
 import { getRole } from '@/lib/auth';
 
@@ -73,14 +74,6 @@ function openProof(url) {
     proofUrl.value = url;
 }
 
-function closeProof() {
-    proofUrl.value = null;
-}
-
-function onKeydown(event) {
-    if (event.key === 'Escape') closeProof();
-}
-
 let searchTimer;
 watch(searchQuery, () => {
     clearTimeout(searchTimer);
@@ -90,10 +83,8 @@ watch(searchQuery, () => {
     }, 1000);
 });
 watch([currentPage, perPage], fetchData, { immediate: true });
-onMounted(() => document.addEventListener('keydown', onKeydown));
 onBeforeUnmount(() => {
     clearTimeout(searchTimer);
-    document.removeEventListener('keydown', onKeydown);
 });
 </script>
 
@@ -181,21 +172,7 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <Teleport to="body">
-            <div v-if="proofUrl" class="proof-overlay" @click.self="closeProof">
-                <div class="proof-modal">
-                    <button
-                        type="button"
-                        class="proof-close"
-                        aria-label="Tutup"
-                        @click="closeProof"
-                    >
-                        &times;
-                    </button>
-                    <img :src="proofUrl" alt="Bukti pembayaran" />
-                </div>
-            </div>
-        </Teleport>
+        <ImagePreview v-model="proofUrl" alt="Bukti pembayaran" />
     </div>
 </template>
 
@@ -227,53 +204,6 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     gap: 5px;
-}
-
-.proof-overlay {
-    position: fixed;
-    inset: 0;
-    background-color: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-}
-
-.proof-modal {
-    position: relative;
-    background-color: #ffffff;
-    border-radius: 12px;
-    padding: 16px;
-    max-width: 80vw;
-    max-height: 80vh;
-}
-
-.proof-modal img {
-    display: block;
-    max-width: 76vw;
-    max-height: 74vh;
-    object-fit: contain;
-    border-radius: 8px;
-}
-
-.proof-close {
-    position: absolute;
-    top: -12px;
-    right: -12px;
-    width: 32px;
-    height: 32px;
-    border: none;
-    border-radius: 50%;
-    background-color: #ff6200;
-    color: #ffffff;
-    font-size: 20px;
-    line-height: 1;
-    cursor: pointer;
-    transition: background-color 0.2s;
-}
-
-.proof-close:hover {
-    background-color: #e05200;
 }
 
 @media (max-width: 991.98px) {
