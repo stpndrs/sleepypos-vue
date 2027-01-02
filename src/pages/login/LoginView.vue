@@ -57,7 +57,7 @@ function toggleShowPassword() {
                         type="text"
                         id="username"
                         v-model="form.username"
-                        placeholder="Username atau Anda"
+                        placeholder="Username Anda"
                         required
                     />
                 </div>
