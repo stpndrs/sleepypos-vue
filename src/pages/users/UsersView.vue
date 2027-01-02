@@ -140,7 +140,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                                 <i class="bi bi-pencil"></i>
                             </Button>
                             <Button
-                                :variant="row.isActive ? 'border-danger' : 'border-primary'"
+                                :variant="row.isActive ? 'primary-solid' : 'border-danger'"
                                 :aria-label="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
                                 :title="row.isActive ? 'Nonaktifkan pengguna' : 'Aktifkan pengguna'"
                                 @click="openStatusConfirm(row)"
