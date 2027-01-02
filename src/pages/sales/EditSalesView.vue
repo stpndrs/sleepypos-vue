@@ -423,7 +423,11 @@ watch(discount, () => {
                 <div class="items">
                     <div class="item" v-for="(item, index) in selectedItems" :key="index">
                         <div class="item-image">
-                            <img :src="findProduct(item.productId)?.images || '/placeholder.png'" alt="Image">
+                            <img v-if="findProduct(item.productId)?.images" :src="findProduct(item.productId)?.images"
+                                alt="Image">
+                            <div v-else class="image-placeholder">
+                                <i class="bi bi-image"></i>
+                            </div>
                         </div>
                         <div class="item-body">
                             <h4 class="item-title">{{ findProduct(item.productId)?.name }}</h4>
